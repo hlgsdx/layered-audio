@@ -1,0 +1,71 @@
+# Dart and Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+doc/api/
+
+# Generated and ephemeral platform files
+**/Flutter/ephemeral/
+**/flutter/ephemeral/
+android/.gradle/
+android/local.properties
+android/key.properties
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+ios/Pods/
+macos/Flutter/GeneratedPluginRegistrant.swift
+macos/Pods/
+
+# IDE and operating-system state
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+Thumbs.db
+**/*.xcuserstate
+**/xcuserdata/
+DerivedData/
+
+# Signing credentials and private platform configuration
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.der
+*.key
+*.pem
+
+# Private environment and machine-local configuration
+.env
+.env.*
+!.env.example
+*.local
+secrets/
+
+# Runtime databases and journals
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+
+# App-managed or manually imported private audio
+/app_data/
+/imports/
+/local_media/
+/managed_media/
+/test_assets/private/

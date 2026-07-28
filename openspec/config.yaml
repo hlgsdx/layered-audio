@@ -1,0 +1,26 @@
+schema: spec-driven
+
+context: |
+  Flutter 3.38.10 with bundled stable Dart 3.10.9.
+  App: 叠声 / Layered Audio; Dart package layered_audio; application id
+  io.github.hlgsdx.layeredaudio. Local-first multi-track audio player;
+  primary targets are iOS, macOS, and Windows. Support one through eight
+  project tracks without an architectural eight-track cap. Keep MediaAsset,
+  ProjectTrack, transient player state, and ephemeral UI state separate.
+  Concrete audio plugins stay behind application interfaces. Do not implement
+  a change until the user explicitly approves its proposal, design, tasks, and
+  specs.
+
+rules:
+  proposal:
+    - State explicit non-goals and platform impact.
+    - Keep implementation details in design.md.
+  design:
+    - Record dependency versions, SDK constraints, licenses, platform support, alternatives, and unresolved verification gates.
+    - Define player lifecycle, persistence cadence, error isolation, and aggregate pause/resume state transitions.
+  specs:
+    - Use SHALL for required behavior and give every requirement at least one testable scenario.
+    - Do not define a global playback position for independent tracks.
+  tasks:
+    - Put dependency resolution and primary-platform spikes before feature implementation.
+    - Include tests and verification commands in each milestone.

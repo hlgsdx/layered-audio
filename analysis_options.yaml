@@ -1,0 +1,8 @@
+include: package:flutter_lints/flutter.yaml
+
+# 项目固定使用 Flutter 3.38.10 自带的 Dart 3.10.x，并保持严格类型诊断。
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
