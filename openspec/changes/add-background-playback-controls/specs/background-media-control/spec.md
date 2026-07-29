@@ -150,23 +150,36 @@ once per runtime binding.
 - **AND** it SHALL checkpoint and dispose project-A runtime resources exactly once
 - **AND** it SHALL bind project B under a new command generation
 
-### Requirement: Preserve audio-session policy and interruption ownership
-The mobile background-media adapter SHALL preserve the application-owned
-mix-with-other-apps policy, SHALL NOT intentionally duck other applications or
-request exclusive focus, and SHALL leave interruption and route-loss capture
-to one coordinator.
+### Requirement: Preserve internal mixing and interruption ownership
+The mobile background-media adapter SHALL preserve simultaneous playback of all
+eligible project tracks within the application and SHALL leave interruption and
+route-loss capture to one coordinator. Cross-application audio mixing is
+outside the scope of this change and is not a capability promise. The selected
+platform audio session MAY interrupt or replace another application's audio
+when required to expose reliable system media controls.
 
 #### Scenario: Initialize background media on iOS
 - **GIVEN** all audio and media-session plugins have initialized
 - **WHEN** the final iOS audio policy is applied
-- **THEN** the session SHALL use the playback category with mix-with-others enabled
+- **THEN** the session SHALL use the playback category and configuration that
+  allows reliable Now Playing, lock-screen, and Control Center controls
+- **AND** the session SHALL NOT require `mixWithOthers`
 - **AND** background-media initialization SHALL NOT later overwrite that policy
 
-#### Scenario: Platform cannot express exact mixing semantics
-- **GIVEN** an Android backend or OS cannot exactly match the requested mixing policy
+#### Scenario: Mix multiple tracks within the application
+- **GIVEN** one, four, or eight project tracks are independently playing
+- **WHEN** the final mobile audio policy is applied
+- **THEN** all eligible project tracks SHALL remain concurrently audible
+- **AND** the system media session SHALL represent the aggregate project playback
+- **AND** no behavior involving audio from another application SHALL be required
+
+#### Scenario: Platform cannot express the requested external-audio behavior
+- **GIVEN** a platform cannot keep another application's audio active while
+  exposing the selected system media controls
 - **WHEN** the adapter initializes
-- **THEN** platform capabilities SHALL report the actual fidelity or difference
-- **AND** the application SHALL NOT claim exact mix-with-others support
+- **THEN** platform capabilities SHALL report the actual observed fidelity or
+  difference
+- **AND** the application SHALL NOT claim cross-application mixing support
 
 #### Scenario: Interruption reaches multiple active players
 - **GIVEN** several project tracks are playing

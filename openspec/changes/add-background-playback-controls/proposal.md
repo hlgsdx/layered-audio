@@ -17,9 +17,13 @@ foregrounded.
 - Map system, lock-screen, notification, and headset play/pause requests to the
   existing aggregate session commands so only the correct captured track set
   resumes.
-- Preserve the existing mix-with-other-apps policy, typed aggregate and
-  interruption resume plans, no-auto-resume-after-interruption rule, partial
-  failure isolation, and independent per-track player ownership.
+- Preserve reliable internal mixing of all active project tracks, typed
+  aggregate and interruption resume plans, the no-auto-resume-after-
+  interruption rule, partial failure isolation, and independent per-track
+  player ownership. Cross-application audio mixing is not a requirement.
+- On iOS, use the non-mixable playback configuration required for reliable
+  lock-screen and Control Center controls. Audio from other applications may
+  be interrupted or replaced by platform audio-session behavior.
 - Add capability reporting and structured failure behavior when background
   media controls are unavailable or media-session initialization fails.
 - Add iOS and Android platform declarations required for background audio and
@@ -59,7 +63,7 @@ defined by the active `mix-session-control` change without redefining them.
   domain and core application contracts.
 - Requires regression checks for foreground controls, project switching,
   player disposal, checkpoints, audio-session interruptions, route loss,
-  mixing with other apps, and one/four/eight-track behavior.
+  internal one/four/eight-track mixing, and related behavior.
 - Does not change persistent project/media schemas or impose an architectural
   track-count limit.
 - macOS, Windows, Linux, and Web retain their current foreground playback

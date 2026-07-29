@@ -39,14 +39,14 @@ final class AudioSessionCoordinator {
     // players are created with handleInterruptions=false so they cannot race
     // the aggregate resume plans.
     //
-    // The iOS category option is explicit because AudioSessionConfiguration.music
-    // alone selects playback but does not request mixWithOthers. Android keeps
-    // the music attributes and gain policy without pauseWhenDucked, which is
-    // the closest supported non-ducking configuration for this backend.
+    // AudioSessionConfiguration.music() selects the non-mixable playback
+    // category so iOS can qualify this app for Now Playing. The independent
+    // project players still mix normally inside the application. Android
+    // keeps the music attributes and gain policy without pauseWhenDucked,
+    // which is the closest supported non-ducking configuration for this
+    // backend.
     await session.configure(
       AudioSessionConfiguration.music().copyWith(
-        avAudioSessionCategoryOptions:
-            AVAudioSessionCategoryOptions.mixWithOthers,
         androidWillPauseWhenDucked: false,
       ),
     );

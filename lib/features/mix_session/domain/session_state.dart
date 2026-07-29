@@ -91,7 +91,8 @@ final class InterruptionResumePlan {
 }
 
 /// 平台能力先于文件操作公开，Web 的 session-only 能力不会伪装成持久化。
-enum AudioPolicy { mixWithOthers, exclusive }
+/// 应用内部多轨混音策略；不承诺与其他 App 同时输出。
+enum AudioPolicy { applicationMixing, exclusive }
 
 enum AudioPolicyFidelity { exact, bestEffort, unsupported }
 

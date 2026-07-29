@@ -29,7 +29,7 @@
 - [x] 3.3 Implement plugin-neutral `PlayableSource`, `TrackPlaybackPhase`, `TrackPlaybackSnapshot`, `TrackPlayer`, and `TrackPlayerFactory` contracts with necessary public API documentation.
 - [x] 3.4 Implement structured application failure types and boundary-safe diagnostic metadata for every error named in the specs.
 - [x] 3.5 Implement separate `AggregateResumePlan` and `InterruptionResumePlan`, per-track explicit user intent, plan priority/opt-out rules, aggregate transport mode, `MasterPlaybackState`, and pure aggregate-state/playing-count derivation without a shared `wasPlaying` flag.
-- [x] 3.6 Implement explicit platform capability and audio-policy values, including durable/session-only media features, policy fidelity, default mix-with-others, future exclusive extensibility, and no MVP duck mode.
+- [x] 3.6 Implement explicit platform capability and audio-policy values, including durable/session-only media features, policy fidelity for application-internal mixing, future exclusive extensibility, and no MVP intentional-duck mode.
 - [x] 3.7 Implement `FakeTrackPlayer`, configurable fake factory, fake clock, and deterministic command/event recording for controller tests.
 - [x] 3.8 Test volume composition, mute preservation, seek bounds, typed-plan derivation/priority, completion markers, capability values, media-asset/project-track separation, persistent/runtime separation, and failure value mapping.
 - [x] 3.9 Run format, analyze, unit tests, and strict OpenSpec validation.
@@ -78,7 +78,7 @@
 - [x] 7.2 Implement aggregate play with no plan, aggregate pause capture, exact aggregate resume, interruption capture/no-auto-resume/user resume, typed-plan priority, aggregate stop, playing count, and mixed/master-paused/interruption-paused/degraded states.
 - [x] 7.3 Implement both typed resume-plan updates for individual play/pause/stop/keep-paused, remove, add, reload failure, completion replay, and project switch.
 - [x] 7.4 Implement master-volume fan-out and effective-volume recomputation with coalesced player updates and debounced persistence.
-- [x] 7.5 Implement unified `AudioPolicy` mapping with mix-with-others default, no intentional ducking/exclusive focus, future exclusive extensibility, platform-fidelity diagnostics, and `AudioSessionCoordinator` handling for interruption, headphone/route change, and lifecycle checkpoint/pause policy.
+- [x] 7.5 Implement unified `AudioPolicy` mapping with application-internal mixing default, no MVP intentional-duck mode, future exclusive extensibility, platform-fidelity diagnostics, and `AudioSessionCoordinator` handling for interruption, headphone/route change, and lifecycle checkpoint/pause policy.
 - [x] 7.6 Test one-track aggregate controls, the three-playing/one-individually-paused aggregate scenario, distinct interruption capture, interruption ending silently, per-track interruption opt-out, simultaneous-plan priority, add/remove during pauses, partial player failure, stale async completion, stop clearing both plans, and per-platform audio-policy mapping.
 - [ ] 7.7 Run format, analyze, controller/unit tests, strict OpenSpec validation, and available primary-platform audio-session checks.
 - [ ] 7.8 Acceptance: resume behavior is determined only by distinct typed aggregate/interruption plans plus explicit per-track intent, one player failure never automatically stops siblings, and every aggregate command has deterministic partial-success reporting.
@@ -110,7 +110,7 @@
 - [ ] 10.2 Add restart integration coverage proving default/latest current project, rename, order, controls, media-asset/project-track references, completion-at-end, file metadata, and checkpointed positions restore without auto-play.
 - [ ] 10.3 Run the four-track, one-hour-plus compressed-audio performance scenario on iOS, macOS, and Windows 10/11 x64, recording CPU, memory trend, audible interruption, scroll behavior, rebuild counts, and database write counts.
 - [ ] 10.4 Verify MP3, M4A/AAC, WAV, and FLAC result matrices per primary backend without claiming universal codec support.
-- [ ] 10.5 Verify import, shared-media cleanup, mix-with-other-apps behavior, system interruption, and sandbox behavior on physical iOS/macOS and corresponding file/audio behavior on Windows 10/11 x64; record hardware architecture, OS, Flutter, plugin, backend, and actual policy differences.
+- [ ] 10.5 Verify import, shared-media cleanup, application-internal multi-track playback, system interruption, and sandbox behavior on physical iOS/macOS and corresponding file/audio behavior on Windows 10/11 x64; record hardware architecture, OS, Flutter, plugin, backend, and actual policy differences.
 - [ ] 10.6 Run `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, `flutter test`, `flutter test integration_test`, and `openspec validate --all --strict --no-interactive`.
 - [ ] 10.7 Run `flutter build ios --simulator`, `flutter build macos`, and the Windows x64 build on Windows 10/11 hosts; run Linux and Android where available, and require Web core/basic-UI/test compilation without claiming durable media or ARM64 support.
 - [ ] 10.8 Audit generated code, dependency locks, licenses, public API docs, analyzer ignores, resource disposal, structured error diagnostics, and spec/implementation consistency.

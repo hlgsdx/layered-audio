@@ -31,9 +31,10 @@ architectural eight-track limit.
 - Use one independent player and controller per project track. A session
   controller orchestrates aggregate commands and owns distinct typed aggregate
   and system-interruption resume plans.
-- Default audio policy SHALL mix with other applications without intentional
-  ducking or exclusive focus. System interruption SHALL pause a captured set
-  and SHALL NOT auto-resume.
+- Default audio policy SHALL mix active project tracks within the application.
+  Cross-application mixing is not guaranteed; iOS may use a non-mixable
+  playback session to expose system media controls. System interruption SHALL
+  pause a captured set and SHALL NOT auto-resume.
 - Do not serialize player instances or expose concrete plugin types to domain
   and application code.
 - Import local files through an application service into app-managed media

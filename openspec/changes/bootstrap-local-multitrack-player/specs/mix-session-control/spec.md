@@ -205,20 +205,26 @@ state independently.
 - **THEN** the session SHALL capture the affected playing set in an interruption plan and pause it
 - **AND** playback SHALL NOT resume automatically
 
-### Requirement: Mix with other applications by default
-The MVP audio policy SHALL allow audio from other applications to continue,
-SHALL NOT intentionally duck it, and SHALL NOT request exclusive media focus.
-The policy SHALL be represented as an application value mapped by each
-platform adapter, with future exclusive mode permitted and MVP duck mode absent.
+### Requirement: Mix active project tracks within the application
+The MVP audio policy SHALL allow all active project tracks to play concurrently
+within the application. Cross-application audio mixing is not a product
+guarantee. The policy SHALL be represented as an application value mapped by
+each platform adapter, with future exclusive mode permitted and MVP intentional
+duck mode absent.
 
 #### Scenario: Configure the default native audio policy
-- **GIVEN** a native platform adapter can express shared audio playback
+- **GIVEN** a native platform adapter can play multiple application-owned tracks
 - **WHEN** the audio session is configured
-- **THEN** the adapter SHALL select its closest mix-with-others behavior
-- **AND** it SHALL NOT request ducking or exclusive focus
+- **THEN** all active project tracks SHALL remain eligible for concurrent
+  playback within the application
+- **AND** the adapter SHALL NOT intentionally request ducking
 
-#### Scenario: Platform cannot exactly match the policy
-- **GIVEN** a target platform cannot fully express the requested mix semantics
+#### Scenario: iOS uses the Now Playing-compatible playback configuration
+- **GIVEN** the iOS app exposes lock-screen or Control Center media controls
 - **WHEN** its audio-session adapter initializes
-- **THEN** the platform capability model SHALL declare the actual fidelity or difference
-- **AND** the application SHALL NOT silently claim exact policy support
+- **THEN** it SHALL use the playback configuration required for reliable Now
+  Playing controls without requiring `mixWithOthers`
+- **AND** the app's independent project tracks SHALL remain concurrently
+  audible
+- **AND** cross-application audio behavior SHALL remain outside the capability
+  guarantee

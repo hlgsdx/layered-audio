@@ -5,8 +5,9 @@ Date: 2026-07-29 (Asia/Shanghai)
 Change: `add-background-playback-controls`
 
 This record began as the executable/static evidence for tasks 1.1–1.4 and
-6.1–6.3. It now also records the subsequent Dart implementation and local
-regression/build results. No physical-device acceptance result is implied.
+6.1–6.3. It now also records the subsequent Dart implementation, local
+regression/build results, and a user-reported iOS audio-session A/B result.
+No complete physical-device acceptance matrix is implied.
 
 ## OpenSpec state
 
@@ -33,8 +34,12 @@ regression/build results. No physical-device acceptance result is implied.
 - Android SDK was not installed/configured; `adb` was not present.
 - `flutter devices` found only an iPhone 13 mini iOS 17.2 Simulator and the
   macOS desktop target. No physical iPhone or Android device was available.
-- **Physical iOS acceptance was not executed. Physical Android acceptance was
-  not executed.** Simulator/build evidence is not treated as device acceptance.
+- The local environment had no physical iPhone or Android device, so the
+  complete iOS/Android acceptance matrices were not executed here. The user
+  separately reported a successful iOS A/B test with the non-mixable policy;
+  device model, OS version, build number, and one/four/eight-track matrix were
+  not recorded in this workspace. That report is recorded below as policy
+  compatibility evidence, not as the complete release-gate result.
 
 ## Dependency resolution: `audio_service 0.18.19`
 
@@ -152,14 +157,27 @@ the approved application architecture.
   `io.github.hlgsdx.layeredaudio`, and returned `UIBackgroundModes=["audio"]`.
   `otool -L` showed the linked `audio_service.framework`.
 - The application-owned audio policy now configures
-  `AudioSessionConfiguration.music()` with iOS
-  `AVAudioSessionCategoryOptions.mixWithOthers` and Android
+  `AudioSessionConfiguration.music()` without iOS `mixWithOthers`, allowing
+  reliable Now Playing controls while the independent project players mix
+  within the application. Android retains
   `androidWillPauseWhenDucked: false`. Track players disable just_audio's
   independent interruption listener so the aggregate coordinator is the sole
   interruption owner.
-- The build is static/no-codesign evidence only; **physical iOS background,
-  lock-screen, Control Center, media-button, interruption, and performance
-  acceptance was not executed**.
+- The local build is static/no-codesign evidence only. The user-reported
+  result covers background playback and Control Center/lock-screen play/pause;
+  media-button, interruption, internal one/four/eight-track, and performance
+  acceptance remain incomplete in the recorded matrix.
+
+### User-reported iOS A/B result
+
+- The user tested the signed iOS build on a physical device after removing
+  `mixWithOthers` from the iOS audio-session configuration.
+- The Control Center/lock-screen Now Playing surface appeared normally and
+  exposed play/pause while audio continued in the background.
+- This confirms the selected non-mixable iOS configuration is required for the
+  tested system-control path. It does not record device/OS/build metadata or
+  complete the one/four/eight-track, media-button, interruption, route-loss, or
+  four-long-track acceptance matrix.
 
 ### Android
 
@@ -212,10 +230,12 @@ This is an explicit Android release gate, not a pass claim.
   `audio_service 0.18.19`; the iOS no-codesign build, macOS build, and Web
   build completed.
 - The required disposable one/four/eight-player iOS physical harness was not
-  built or run because no physical iPhone is available. The implemented fake
-  coordinator/bootstrap coverage exercises one, four, and eight independent
-  players, generation binding, remote aggregate commands, and disposal; no
-  physical continuity, media-button, or lock-screen result is claimed.
+  built or run in this workspace because no physical iPhone is available. The
+  implemented fake coordinator/bootstrap coverage exercises one, four, and
+  eight independent players, generation binding, remote aggregate commands,
+  and disposal. The user-reported A/B result confirms Now Playing visibility
+  with the non-mixable policy, but does not replace the complete physical
+  matrix.
 - The analogous Android harness/emulator spike was not run because Android
   SDK/adb are unavailable; no Android hardware result is claimed.
 - The selected dependency and platform declarations match `design.md`; no
@@ -226,8 +246,8 @@ This is an explicit Android release gate, not a pass claim.
 
 | Command | Result |
 | --- | --- |
-| `openspec status --change "add-background-playback-controls" --json` | pass; planning artifacts complete, 42 implementation tasks pending |
-| `openspec instructions apply --change "add-background-playback-controls" --json` | pass; 42/42 tasks remaining |
+| `openspec status --change "add-background-playback-controls" --json` | pass; planning artifacts complete, 27/42 implementation tasks complete and 15 remaining |
+| `openspec instructions apply --change "add-background-playback-controls" --json` | pass; 27/42 tasks complete, 15 remaining |
 | `flutter --version` / `dart --version` | pass; Flutter 3.38.10 / Dart 3.10.9 |
 | `flutter doctor -v` / `flutter devices` | pass with Android SDK missing; simulator only, no physical device |
 | `adb devices -l` | unavailable: `adb: command not found` |
@@ -235,11 +255,11 @@ This is an explicit Android release gate, not a pass claim.
 | `flutter pub deps --style=compact` | pass; dependency graph recorded above |
 | `plutil -lint ios/Runner/Info.plist` | pass |
 | `xmllint --noout android/app/src/main/AndroidManifest.xml` | pass |
-| `flutter build ios --no-codesign` | first attempt blocked by locale; UTF-8 retry passed |
+| `flutter build ios --no-codesign` | first attempt blocked by locale; UTF-8 retry and post-policy-change rerun passed |
 | `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 flutter build macos` | pass; native SQLite emitted compiler warnings only |
 | `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 flutter build web` | pass; wasm dry-run/font warnings only |
 | `flutter build apk --debug` | blocked before build: Android SDK not found |
-| `dart format --output=none --set-exit-if-changed .` | pass; 103 files checked |
+| `dart format --output=none --set-exit-if-changed .` | pass; 102 files checked |
 | `flutter analyze` | pass; no issues found |
 | `flutter test` | pass; all 180 tests passed |
 | `openspec validate --all --strict --no-interactive` | pass; 3/3 changes validated |

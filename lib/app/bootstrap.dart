@@ -186,7 +186,7 @@ final class AppBootstrap {
       final coordinator = audioSessionCoordinator;
       if (coordinator != null) {
         await coordinator.initialize(
-          policy: AudioPolicy.mixWithOthers,
+          policy: AudioPolicy.applicationMixing,
           platform: platform ?? defaultTargetPlatform.name,
           eventHandler: (event) async {
             switch (event.type) {

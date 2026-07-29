@@ -36,8 +36,10 @@ tested iOS result from the still-unverified Android hardware result.
 - Keep all concrete background-media and player packages in infrastructure,
   retain exactly one player/controller per project track, and make runtime
   ownership independent of Widgets and Activity visibility.
-- Preserve coarse checkpoint cadence and the mix-with-other-apps,
-  no-intentional-ducking, no-exclusive-focus policy.
+- Preserve coarse checkpoint cadence and simultaneous mixing among the
+  application's active project tracks. Cross-application audio mixing is not a
+  requirement; iOS may use a non-mixable playback configuration so the system
+  exposes reliable Now Playing controls.
 - Add deterministic lifecycle, capability, error, automated-test, and physical
   device acceptance behavior.
 
@@ -179,13 +181,20 @@ records the exact behavior as an additional platform fact.
 ### 5. Preserve one audio-session policy owner
 
 Initialize the media-session plugin first, then have
-`AudioSessionCoordinator` apply the final `AudioPolicy.mixWithOthers`
-configuration so another plugin cannot silently overwrite it. The iOS mapping
-uses the playback category with `mixWithOthers`; Android uses media/music
-attributes and the closest non-exclusive, non-intentional-ducking behavior
-supported by the selected backend and package versions. Any Android fidelity
-difference is reported through `PlatformCapabilities` and device evidence
-rather than claimed as exact.
+`AudioSessionCoordinator` apply the final application-owned audio policy so
+another plugin cannot silently overwrite it. The policy guarantees that the
+independent project players remain concurrently mixable within this
+application; it does not promise that audio from another application will
+continue at the same time.
+
+On iOS, use the playback category without `mixWithOthers`. Physical testing
+showed that the non-mixable configuration is required for reliable Now Playing,
+lock-screen, and Control Center controls. The operating system may therefore
+interrupt or replace another application's audio. Android uses its media/music
+attributes and does not intentionally request ducking or exclusive focus where
+the selected backend supports that distinction; any platform difference is
+reported through `PlatformCapabilities` and device evidence rather than
+claimed as exact cross-application mixing.
 
 `AudioSessionCoordinator` remains the sole adapter for interruption,
 becoming-noisy, and relevant route events. Individual `just_audio` players
@@ -261,8 +270,10 @@ an eight-track architectural cap.
 
 Physical iOS acceptance covers backgrounding, lock, Control Center, wired or
 Bluetooth media buttons when available, calls/alarms or a reproducible
-interruption, route loss, mixing with another app, project switch, explicit
-stop, one/four/eight tracks, and a four-long-track run. The evidence records
+interruption, route loss, simultaneous internal one/four/eight-track mixing,
+project switch, explicit stop, and a four-long-track run. Cross-application
+audio behavior is recorded only as an observed platform consequence, not as a
+capability requirement. The evidence records
 device, OS, Flutter, Dart, plugin versions, fixture formats, duration, CPU,
 memory trend, audible glitches, and observed state transitions.
 
@@ -281,7 +292,9 @@ addition to format, analyze, test, and strict OpenSpec validation.
   distinct, and reject stale binding generations.
 - **[Multiple plugins can overwrite the shared audio-session configuration]**
   → Initialize plugins first, apply one final application-owned policy, disable
-  duplicate player interruption handling, and test actual other-app mixing.
+  duplicate player interruption handling, test simultaneous internal
+  multi-track playback, and verify that the selected iOS configuration exposes
+  Now Playing controls.
 - **[Background service ownership can accidentally duplicate players]** →
   The handler delegates only to the existing controller graph; lifecycle tests
   assert one factory creation and exactly-once disposal per track.

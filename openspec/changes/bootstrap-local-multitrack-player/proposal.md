@@ -23,8 +23,9 @@ priority Flutter platforms.
   isolation; support projects containing one through eight tracks without an
   architectural eight-track cap.
 - Add mix-session orchestration for master volume, mixed track states, stop,
-  pause-all, separately owned aggregate/interruption resume sets, and a
-  mix-with-other-apps audio policy.
+  pause-all, separately owned aggregate/interruption resume sets, and an
+  application-internal multi-track mixing policy. Cross-application audio
+  mixing is not a product guarantee.
 - Add checkpointed playback persistence that does not write on every position
   event.
 - Add cross-platform player presentation with layout-neutral narrow/wide
@@ -49,8 +50,8 @@ priority Flutter platforms.
   behind plugin-neutral interfaces, including deterministic completed/replay
   behavior.
 - `mix-session-control`: Orchestrate master volume and aggregate controls,
-  mix-with-other-apps policy, and distinct user-aggregate/system-interruption
-  pause/resume state-machine semantics.
+  application-internal mixing, and distinct
+  user-aggregate/system-interruption pause/resume state-machine semantics.
 - `playback-persistence`: Persist projects, media assets, project-track state,
   completion markers, and checkpointed positions, then restore the latest
   current project safely without auto-playing.

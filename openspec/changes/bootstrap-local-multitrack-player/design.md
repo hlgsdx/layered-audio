@@ -45,8 +45,9 @@ types.
   `masterVolume * trackVolume * muteFactor`.
 - Aggregate pause and system interruption own separate typed resume plans;
   neither is represented by one `wasPlaying` boolean.
-- Audio mixes with other applications by default, without ducking or exclusive
-  media focus.
+- Active project tracks mix concurrently within the application by default.
+  Cross-application audio mixing is not guaranteed; iOS may use a non-mixable
+  playback session to expose reliable Now Playing controls.
 - System interruption never auto-resumes audio.
 - A naturally completed track remains at its end and replays from zero only
   after an explicit play command.
@@ -472,15 +473,18 @@ failure without being silently swallowed.
 ### 9. Audio-session and lifecycle policy
 
 An `AudioPolicy` application value is mapped by `AudioSessionCoordinator`.
-The MVP value is `mixWithOthers`: allow simultaneous audio from other
-applications, do not duck it by default, and do not request exclusive media
-focus. The architecture reserves a future `exclusive` value. Ducking is not an
-MVP mode.
+The MVP value is `applicationMixing`: allow all active project tracks to play
+simultaneously within the application. Cross-application mixing is not a
+guarantee. The architecture reserves a future `exclusive` value. Intentional
+ducking is not an MVP mode.
 
 Platform adapters must record the closest actual mapping and capability:
 
-- iOS/macOS configure the appropriate playback category/options with
-  mix-with-others enabled where the platform API permits.
+- iOS configures the playback category without `mixWithOthers` so the app can
+  reliably appear in Now Playing and expose lock-screen/Control Center
+  controls. The independent project players still mix within the app.
+- macOS configures its shared/default playback path without requiring
+  cross-application mixing.
 - Android avoids an exclusive focus request and avoids intentional ducking;
   actual OEM/app interactions remain a platform validation item.
 - Windows and Linux use the backend's shared/default audio path and do not
@@ -669,8 +673,9 @@ Drift migrations and must not delete user media during rollback.
   `io.github.hlgsdx.layeredaudio`.
 - Media lifetime: `ProjectTrack` removal retains `MediaAsset`; only explicit
   confirmed orphan cleanup may delete managed media after revalidation.
-- Audio policy: mix with other apps, no default ducking, no exclusive focus;
-  future exclusive mode remains possible.
+- Audio policy: application-internal multi-track mixing, no intentional
+  ducking mode, no automatic interruption resume, and no cross-application
+  mixing guarantee.
 - Interruptions: capture a distinct plan, pause, never auto-resume, and require
   user aggregate play.
 - Completion: remain completed at the end; later play seeks to zero first.

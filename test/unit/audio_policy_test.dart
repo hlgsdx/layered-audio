@@ -3,7 +3,7 @@ import 'package:layered_audio/features/mix_session/domain/session_state.dart';
 import 'package:layered_audio/features/mix_session/infrastructure/audio_policy.dart';
 
 void main() {
-  // 政策测试确保 mix-with-others 不会悄然变成 duck 或 exclusive。
+  // 政策测试确保应用内部多轨混音不会悄然变成 duck 或 exclusive。
   for (final platform in const <String>[
     'ios',
     'macos',
@@ -12,14 +12,14 @@ void main() {
     'linux',
     'web',
   ]) {
-    test('maps default mix policy for $platform', () {
+    test('maps default application-mixing policy for $platform', () {
       const adapter = DefaultAudioPolicyAdapter();
       final mapping = adapter.map(
-        AudioPolicy.mixWithOthers,
+        AudioPolicy.applicationMixing,
         platform: platform,
       );
 
-      expect(mapping.requestedPolicy, AudioPolicy.mixWithOthers);
+      expect(mapping.requestedPolicy, AudioPolicy.applicationMixing);
       expect(
         mapping.fidelity,
         platform == 'web'

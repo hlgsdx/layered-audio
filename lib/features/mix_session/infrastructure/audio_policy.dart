@@ -22,7 +22,7 @@ abstract interface class AudioPolicyAdapter {
   AudioPolicyMapping map(AudioPolicy policy, {required String platform});
 }
 
-/// MVP 默认允许与其他应用混音，不主动 duck，也不请求独占焦点。
+/// MVP 默认保证应用内部多轨混音，不主动 duck，也不请求独占焦点。
 final class DefaultAudioPolicyAdapter implements AudioPolicyAdapter {
   const DefaultAudioPolicyAdapter();
 
@@ -46,7 +46,7 @@ final class DefaultAudioPolicyAdapter implements AudioPolicyAdapter {
       fidelity: fidelity,
       usesExclusiveFocus: false,
       intentionallyDucksOtherAudio: false,
-      diagnostic: 'Mix-with-others mapping for $platform.',
+      diagnostic: 'Application-internal multi-track mixing for $platform.',
     );
   }
 }

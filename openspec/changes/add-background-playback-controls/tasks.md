@@ -25,7 +25,7 @@
 
 ## 4. Audio Policy, Interruption Ownership, and Checkpoints
 
-- [x] 4.1 Make `AudioSessionCoordinator` apply the final `mixWithOthers` configuration after background-media plugin initialization, including iOS playback plus mix-with-others and the closest documented Android media behavior without intentional ducking or exclusive focus; expose any fidelity difference.
+- [x] 4.1 Make `AudioSessionCoordinator` apply the final platform audio policy after background-media initialization; use iOS's non-mixable playback configuration for reliable Now Playing controls, preserve concurrent mixing among the app's own tracks, and do not require mixing with other applications.
 - [x] 4.2 Configure or adapt each `just_audio` player so platform interruption and route events have exactly one application coordinator, and prove players/media handler cannot independently auto-resume or erase the captured audible set.
 - [x] 4.3 Keep interruption begin/end separate from remote pause/play, ensure interruption end remains silent, and treat a later remote play as explicit user action using the existing typed-plan priority.
 - [x] 4.4 Trigger one lifecycle checkpoint when leaving interactive foreground without pausing eligible audio; reuse existing coarse periodic and semantic hooks for remote pause/resume, interruption, completion, stop, switch, and disposal without adding per-position or per-media-publication writes.
@@ -58,8 +58,8 @@
 
 ## 8. Physical Device Acceptance and Release Evidence
 
-- [ ] 8.1 On a signed physical iPhone, execute and record one-, four-, and eight-track background/lock playback, Control Center and lock-screen play/pause, available wired/Bluetooth media buttons, reproducible interruption and silent end, route loss, mixing with another app, foreground return, explicit stop, project switch, and failure isolation.
+- [ ] 8.1 On a signed physical iPhone, execute and record one-, four-, and eight-track background/lock playback, Control Center and lock-screen play/pause, available wired/Bluetooth media buttons, reproducible interruption and silent end, route loss, internal one/four/eight-track mixing with the final iOS audio-session configuration, foreground return, explicit stop, project switch, and failure isolation.
 - [ ] 8.2 Run the four-long-track iOS performance baseline for the approved duration and record device/OS/architecture, Flutter/Dart/plugin/backend/fixture versions, CPU, memory trend, battery/thermal observations, audible glitches, command latency, scroll/rebuild behavior, and database write counts.
-- [ ] 8.3 When physical Android hardware is available, execute the corresponding one/four/eight-track, lock/background, notification, media-button, interruption, route-loss, other-app mixing, task-lifecycle, service-restart, and long-run matrix with device/OEM/OS evidence; until then keep Android explicitly implemented but unverified and release-gated.
+- [ ] 8.3 When physical Android hardware is available, execute the corresponding one/four/eight-track, lock/background, notification, media-button, interruption, route-loss, internal multi-track mixing, task-lifecycle, service-restart, and long-run matrix with device/OEM/OS evidence; until then keep Android explicitly implemented but unverified and release-gated.
 - [ ] 8.4 Update user/developer support documentation and platform capability evidence with only observed results, explicit unsupported/unverified boundaries, media metadata/privacy behavior, interruption no-auto-resume behavior, and Android/iOS operational differences.
 - [ ] 8.5 Run the final required format, analyze, full test, strict OpenSpec validation, and all locally available affected platform build/integration commands; confirm every acceptance scenario and owned resource lifecycle passes before marking the change complete or requesting archival.
