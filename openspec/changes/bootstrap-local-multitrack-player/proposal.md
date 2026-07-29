@@ -27,8 +27,8 @@ priority Flutter platforms.
   mix-with-other-apps audio policy.
 - Add checkpointed playback persistence that does not write on every position
   event.
-- Add adaptive mobile and desktop player surfaces with per-track high-frequency
-  state subscriptions.
+- Add cross-platform player presentation with layout-neutral narrow/wide
+  usability and per-track high-frequency state subscriptions.
 - Define implementation milestones and platform gates for iOS, macOS, and
   Windows 10/11 x64, while preserving best-effort paths for Linux and Android
   and an explicitly capability-gated experimental Web surface.
@@ -54,10 +54,10 @@ priority Flutter platforms.
 - `playback-persistence`: Persist projects, media assets, project-track state,
   completion markers, and checkpointed positions, then restore the latest
   current project safely without auto-playing.
-- `responsive-player-ui`: Present mobile and desktop-specific layouts with
-  isolated high-frequency track updates, current-project rename/manual cleanup,
-  interruption status, explicit Web capabilities, and accessible aggregate
-  controls.
+- `responsive-player-ui`: Present a cross-platform current-project player with
+  layout-neutral wide-screen usability, isolated high-frequency track updates,
+  current-project rename/manual cleanup, interruption status, explicit Web
+  capabilities, and accessible aggregate controls.
 
 ### Modified Capabilities
 

@@ -9,6 +9,10 @@ build/
 coverage/
 doc/api/
 
+# Python fixture tooling
+__pycache__/
+*.py[cod]
+
 # Generated and ephemeral platform files
 **/Flutter/ephemeral/
 **/flutter/ephemeral/

@@ -1,10 +1,20 @@
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:layered_audio/app/app.dart';
+import 'package:layered_audio/app/bootstrap.dart';
+import 'package:layered_audio/app/media_importer.dart';
 import 'package:layered_audio/core/errors/application_failure.dart';
 import 'package:layered_audio/core/ids/validated_ids.dart';
+import 'package:layered_audio/features/media_library/application/local_file_picker.dart';
+import 'package:layered_audio/features/media_library/application/media_cleanup_models.dart';
 import 'package:layered_audio/features/media_library/domain/media_models.dart';
+import 'package:layered_audio/features/media_library/infrastructure/persistence/app_database.dart'
+    as db;
 import 'package:layered_audio/features/mix_session/application/mix_session_controller.dart';
 import 'package:layered_audio/features/mix_session/domain/player_contracts.dart';
+import 'package:layered_audio/features/mix_session/domain/session_state.dart';
+import 'package:layered_audio/features/mix_session/domain/value_objects.dart';
 import 'package:layered_audio/features/mix_session/presentation/current_project_player_page.dart';
 import 'package:layered_audio/features/mix_session/infrastructure/fakes/fake_track_player.dart';
 
@@ -17,7 +27,11 @@ void main() {
 
     await tester.pumpWidget(_app(session, tracks));
     expect(find.text('当前项目 · 1 条轨道'), findsOneWidget);
-    expect(find.byType(Card), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('track-card-track-1')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey<String>('master-volume')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(
       () => session.dispose().timeout(const Duration(seconds: 1)),
@@ -33,7 +47,15 @@ void main() {
     await tester.pumpWidget(_app(session, tracks));
 
     expect(find.text('当前项目 · 8 条轨道'), findsOneWidget);
-    expect(find.byType(Card), findsAtLeastNWidgets(1));
+    final scrollable = find.byType(Scrollable);
+    for (var index = 1; index <= 8; index++) {
+      final card = find.byKey(
+        ValueKey<String>('track-card-track-$index'),
+        skipOffstage: false,
+      );
+      await tester.scrollUntilVisible(card, 300, scrollable: scrollable);
+      expect(card, findsOneWidget);
+    }
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(
       () => session.dispose().timeout(const Duration(seconds: 1)),
@@ -69,30 +91,653 @@ void main() {
     await tester.pumpWidget(_app(session, tracks));
 
     expect(find.text('找不到应用管理的音频文件'), findsOneWidget);
-    expect(find.byType(ExpansionTile), findsOneWidget);
+    expect(find.text('部分失败'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('track-card-track-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('track-card-track-2')),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(
       () => session.dispose().timeout(const Duration(seconds: 1)),
     );
   });
+
+  testWidgets('renders every supported track playback phase', (tester) async {
+    final tracks = _tracks(1);
+    final factory = FakeTrackPlayerFactory();
+    final session = _session(tracks, factory: factory);
+    await tester.pumpWidget(_app(session, tracks));
+    final player = factory.created[tracks.single.id]!;
+    const duration = Duration(minutes: 1);
+    final phases = <TrackPlaybackPhase, String>{
+      TrackPlaybackPhase.idle: '未加载',
+      TrackPlaybackPhase.loading: '加载中',
+      TrackPlaybackPhase.ready: '就绪',
+      TrackPlaybackPhase.buffering: '缓冲中',
+      TrackPlaybackPhase.playing: '播放中',
+      TrackPlaybackPhase.paused: '已暂停',
+      TrackPlaybackPhase.completed: '已完成',
+      TrackPlaybackPhase.stopped: '已停止',
+      TrackPlaybackPhase.failed: '失败',
+    };
+
+    for (final entry in phases.entries) {
+      player.emit(
+        _snapshot(
+          tracks.single,
+          entry.key,
+          duration: duration,
+          position: entry.key == TrackPlaybackPhase.completed
+              ? duration
+              : Duration.zero,
+          playRequested:
+              entry.key == TrackPlaybackPhase.buffering ||
+              entry.key == TrackPlaybackPhase.playing,
+          failure: entry.key == TrackPlaybackPhase.failed
+              ? AudioFileMissing()
+              : null,
+        ),
+      );
+      await tester.pump();
+      expect(find.text(entry.value), findsAtLeastNWidgets(1));
+    }
+
+    player.emit(
+      _snapshot(tracks.single, TrackPlaybackPhase.ready, duration: duration),
+    );
+    await _disposeSession(tester, session);
+  });
+
+  testWidgets('completed track exposes from-head replay behavior', (
+    tester,
+  ) async {
+    final tracks = _tracks(1);
+    final factory = FakeTrackPlayerFactory(
+      durations: <ProjectTrackId, Duration?>{
+        tracks.single.id: const Duration(minutes: 1),
+      },
+    );
+    final session = _session(tracks, factory: factory);
+    await session.loadTrack(tracks.single.id, _source(tracks.single));
+    final player = factory.created[tracks.single.id]!;
+    player.emit(
+      _snapshot(
+        tracks.single,
+        TrackPlaybackPhase.completed,
+        duration: const Duration(minutes: 1),
+        position: const Duration(minutes: 1),
+      ),
+    );
+    await tester.pumpWidget(_app(session, tracks));
+
+    expect(find.byTooltip('从头重播'), findsOneWidget);
+    final commandCount = player.commands.length;
+    await tester.tap(find.byKey(const ValueKey<String>('track-play-track-1')));
+    await tester.pump();
+    final replayCommands = player.commands.sublist(commandCount);
+    expect(
+      replayCommands.map((command) => command.kind),
+      containsAllInOrder(<FakePlayerCommandKind>[
+        FakePlayerCommandKind.seek,
+        FakePlayerCommandKind.play,
+      ]),
+    );
+    expect(replayCommands.first.position, Duration.zero);
+
+    await _disposeSession(tester, session);
+  });
+
+  testWidgets(
+    'rename and key controls are accessible without visual coupling',
+    (tester) async {
+      final tracks = _tracks(1);
+      final session = _session(tracks);
+      String? renamed;
+      await tester.pumpWidget(
+        _app(
+          session,
+          tracks,
+          onRenameProject: (title) async => renamed = title,
+        ),
+      );
+      final semantics = tester.ensureSemantics();
+      expect(find.bySemanticsLabel('导入音频'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('主音量')), findsOneWidget);
+      expect(
+        tester
+            .getSemantics(
+              find.byKey(const ValueKey<String>('track-play-track-1')),
+            )
+            .label,
+        contains('播放'),
+      );
+      expect(find.bySemanticsLabel('静音'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('轨道音量')), findsOneWidget);
+      expect(find.bySemanticsLabel('轨道操作'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('重新排序')), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('rename-current-project')),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.enterText(find.byType(TextField), '新项目名');
+      await tester.tap(find.text('保存'));
+      await tester.pump();
+      expect(renamed, '新项目名');
+      semantics.dispose();
+      await _disposeSession(tester, session);
+    },
+  );
+
+  testWidgets('shows interruption state and delegates per-track opt-out', (
+    tester,
+  ) async {
+    final tracks = _tracks(1);
+    final factory = FakeTrackPlayerFactory();
+    final session = _session(tracks, factory: factory);
+    await session.loadTrack(tracks.single.id, _source(tracks.single));
+    await session.playTrack(tracks.single.id);
+    await session.beginInterruption(interruptionId: 'widget-interruption');
+    ProjectTrackId? keptPaused;
+    await tester.pumpWidget(
+      _app(
+        session,
+        tracks,
+        onKeepTrackPaused: (track) async => keptPaused = track.id,
+      ),
+    );
+
+    expect(find.text('中断暂停'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('track-menu-track-1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('中断后保持暂停'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('track-keep-paused-track-1')),
+    );
+    await tester.pump();
+    expect(keptPaused, tracks.single.id);
+
+    await _disposeSession(tester, session);
+  });
+
+  testWidgets(
+    'master controls expose mixed state, count, volume and commands',
+    (tester) async {
+      final tracks = _tracks(2);
+      final factory = FakeTrackPlayerFactory();
+      final session = _session(tracks, factory: factory);
+      for (final track in tracks) {
+        await session.loadTrack(track.id, _source(track));
+      }
+      await session.playTrack(tracks.first.id);
+      await tester.pumpWidget(_app(session, tracks));
+
+      expect(find.text('播放中 1'), findsOneWidget);
+      expect(find.text('混合状态'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('master-volume')),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel(RegExp('主音量')), findsOneWidget);
+      final firstPlayer = factory.created[tracks.first.id]!;
+      final pauseCount = firstPlayer.commands
+          .where((command) => command.kind == FakePlayerCommandKind.pause)
+          .length;
+      await tester.tap(
+        find.byKey(const ValueKey<String>('aggregate-play-pause')),
+      );
+      await tester.pump();
+      expect(
+        firstPlayer.commands
+            .where((command) => command.kind == FakePlayerCommandKind.pause)
+            .length,
+        pauseCount + 1,
+      );
+
+      await tester.drag(
+        find.byKey(const ValueKey<String>('master-volume')),
+        const Offset(-40, 0),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(session.state.masterVolume.value, lessThan(1));
+
+      await _disposeSession(tester, session);
+    },
+  );
+
+  testWidgets('single-track aggregate play and pause delegate to the session', (
+    tester,
+  ) async {
+    final tracks = _tracks(1);
+    final factory = FakeTrackPlayerFactory();
+    final session = _session(tracks, factory: factory);
+    await session.loadTrack(tracks.single.id, _source(tracks.single));
+    final player = factory.created[tracks.single.id]!;
+    await tester.pumpWidget(_app(session, tracks));
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('aggregate-play-pause')),
+    );
+    await tester.pump();
+    expect(
+      player.commands.any(
+        (command) => command.kind == FakePlayerCommandKind.play,
+      ),
+      isTrue,
+    );
+    expect(find.text('播放中 1'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('aggregate-play-pause')),
+    );
+    await tester.pump();
+    expect(
+      player.commands.any(
+        (command) => command.kind == FakePlayerCommandKind.pause,
+      ),
+      isTrue,
+    );
+    expect(find.text('播放中 0'), findsOneWidget);
+
+    await _disposeSession(tester, session);
+  });
+
+  testWidgets('shows web session-only capability without durable promise', (
+    tester,
+  ) async {
+    final tracks = _tracks(1);
+    final session = _session(tracks);
+    var importCalls = 0;
+    await tester.pumpWidget(
+      _app(
+        session,
+        tracks,
+        capabilities: PlatformCapabilities.webExperimental,
+        onImport: () async => importCalls++,
+      ),
+    );
+
+    expect(find.textContaining('Web 实验模式'), findsOneWidget);
+    expect(find.textContaining('不保证重启后恢复'), findsOneWidget);
+    expect(find.textContaining('持久化本地导入'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey<String>('import-audio')));
+    await tester.pump();
+    expect(importCalls, 1);
+
+    await _disposeSession(tester, session);
+  });
+
+  testWidgets('reorder delegates and updates the ordered track list', (
+    tester,
+  ) async {
+    final tracks = _tracks(3);
+    final session = _session(tracks);
+    final reordered = <List<ProjectTrack>>[];
+    await tester.pumpWidget(
+      _app(
+        session,
+        tracks,
+        onReorderTracks: (value) async => reordered.add(value),
+      ),
+    );
+
+    final reorderStart = tester.getCenter(
+      find.byKey(const ValueKey<String>('reorder-track-1')),
+    );
+    final reorderTarget =
+        tester.getCenter(
+          find.byKey(const ValueKey<String>('reorder-track-2')),
+        ) +
+        const Offset(0, 120);
+    await tester.dragFrom(reorderStart, reorderTarget - reorderStart);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(reordered, isNotEmpty);
+    expect(
+      reordered.last.map((track) => track.id),
+      containsAll(<ProjectTrackId>[tracks[0].id, tracks[1].id, tracks[2].id]),
+    );
+    expect(
+      reordered.last.map((track) => track.id),
+      isNot(equals(tracks.map((track) => track.id))),
+    );
+
+    await _disposeSession(tester, session);
+  });
+
+  testWidgets('reload, remove and failed-track actions stay delegated', (
+    tester,
+  ) async {
+    final tracks = _tracks(2);
+    final session = _session(tracks);
+    final reloaded = <ProjectTrack>[];
+    final removed = <ProjectTrack>[];
+    await tester.pumpWidget(
+      _app(
+        session,
+        tracks,
+        onReloadTrack: (track) async => reloaded.add(track),
+        onRemoveTrack: (track) async => removed.add(track),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('track-menu-track-1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('track-reload-track-1')),
+    );
+    await tester.pump();
+    expect(reloaded, contains(tracks.first));
+
+    await tester.tap(find.byKey(const ValueKey<String>('track-menu-track-1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('track-remove-track-1')).last,
+    );
+    await tester.pump();
+    expect(removed, contains(tracks.first));
+    expect(
+      find.byKey(const ValueKey<String>('track-card-track-1')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('track-card-track-2')),
+      findsOneWidget,
+    );
+
+    await _disposeSession(tester, session);
+  });
+
+  testWidgets('sampled position rebuilds only the matching progress region', (
+    tester,
+  ) async {
+    final tracks = _tracks(2);
+    final factory = FakeTrackPlayerFactory(
+      durations: <ProjectTrackId, Duration?>{
+        for (final track in tracks) track.id: const Duration(minutes: 1),
+      },
+    );
+    final session = _session(tracks, factory: factory);
+    for (final track in tracks) {
+      await session.loadTrack(track.id, _source(track));
+    }
+    final builds = <String, int>{};
+    void observe(String region) {
+      builds.update(region, (count) => count + 1, ifAbsent: () => 1);
+    }
+
+    await tester.pumpWidget(_app(session, tracks, onBuildRegion: observe));
+    final beforePosition = Map<String, int>.of(builds);
+    final firstPlayer = factory.created[tracks.first.id]!;
+    final secondPlayer = factory.created[tracks[1].id]!;
+
+    firstPlayer.emit(
+      _snapshot(
+        tracks.first,
+        TrackPlaybackPhase.ready,
+        duration: const Duration(minutes: 1),
+        position: const Duration(seconds: 1),
+      ),
+    );
+    await tester.pump();
+    expect(builds['page'], beforePosition['page']);
+    expect(builds['header'], beforePosition['header']);
+    expect(
+      builds['track-static:track-1'],
+      beforePosition['track-static:track-1'],
+    );
+    expect(
+      builds['track-static:track-2'],
+      beforePosition['track-static:track-2'],
+    );
+    expect(builds['aggregate'], beforePosition['aggregate']);
+
+    final firstProgressBefore = builds['progress:track-1']!;
+    final secondProgressBefore = builds['progress:track-2']!;
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(builds['progress:track-1'], greaterThan(firstProgressBefore));
+    expect(builds['progress:track-2'], secondProgressBefore);
+    expect(builds['header'], beforePosition['header']);
+    expect(builds['aggregate'], beforePosition['aggregate']);
+
+    firstPlayer.emit(
+      _snapshot(
+        tracks.first,
+        TrackPlaybackPhase.playing,
+        duration: const Duration(minutes: 1),
+        position: const Duration(seconds: 2),
+        playRequested: true,
+      ),
+    );
+    await tester.pump();
+    expect(builds['aggregate'], greaterThan(beforePosition['aggregate']!));
+    expect(
+      builds['track-static:track-1'],
+      greaterThan(beforePosition['track-static:track-1']!),
+    );
+    expect(
+      builds['track-static:track-2'],
+      beforePosition['track-static:track-2'],
+    );
+    final aggregateBeforeVolume = builds['aggregate']!;
+    final volumeUpdate = session.setMasterVolume(Volume(0.5));
+    await tester.pump(const Duration(milliseconds: 100));
+    await volumeUpdate;
+    await tester.pump();
+    expect(builds['aggregate'], greaterThan(aggregateBeforeVolume));
+    expect(find.bySemanticsLabel('总进度'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('aggregate-progress')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('track-menu-track-1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('track-remove-track-1')),
+    );
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('track-card-track-1')),
+      findsNothing,
+    );
+    final firstPlayerAfterRemove = firstPlayer.commands.length;
+    final firstStaticAfterRemove = builds['track-static:track-1']!;
+    final firstProgressAfterRemove = builds['progress:track-1']!;
+    firstPlayer.emit(
+      _snapshot(
+        tracks.first,
+        TrackPlaybackPhase.playing,
+        duration: const Duration(minutes: 1),
+        position: const Duration(seconds: 10),
+        playRequested: true,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(builds['track-static:track-1'], firstStaticAfterRemove);
+    expect(builds['progress:track-1'], firstProgressAfterRemove);
+    expect(firstPlayer.commands.length, firstPlayerAfterRemove);
+    expect(firstPlayer.commands.last.kind, FakePlayerCommandKind.dispose);
+    expect(
+      find.byKey(const ValueKey<String>('track-card-track-2')),
+      findsOneWidget,
+    );
+    expect(secondPlayer.snapshot.trackId, tracks[1].id);
+
+    await _disposeSession(tester, session);
+  });
+
+  testWidgets('seek drag keeps local preview until drag end commits once', (
+    tester,
+  ) async {
+    final tracks = _tracks(1);
+    final factory = FakeTrackPlayerFactory(
+      durations: <ProjectTrackId, Duration?>{
+        tracks.single.id: const Duration(minutes: 1),
+      },
+    );
+    final session = _session(tracks, factory: factory);
+    await session.loadTrack(tracks.single.id, _source(tracks.single));
+    final player = factory.created[tracks.single.id]!;
+    await tester.pumpWidget(_app(session, tracks));
+    final sliderFinder = find.byKey(
+      const ValueKey<String>('track-seek-track-1'),
+    );
+    final gesture = await tester.startGesture(tester.getCenter(sliderFinder));
+    await gesture.moveBy(const Offset(70, 0));
+    await tester.pump();
+    final preview = tester.widget<Slider>(sliderFinder).value;
+    player.emit(
+      _snapshot(
+        tracks.single,
+        TrackPlaybackPhase.ready,
+        duration: const Duration(minutes: 1),
+        position: const Duration(seconds: 1),
+      ),
+    );
+    await tester.pump();
+    expect(tester.widget<Slider>(sliderFinder).value, closeTo(preview, 0.001));
+    await gesture.up();
+    await tester.pump();
+    final seeks = player.commands.where(
+      (command) => command.kind == FakePlayerCommandKind.seek,
+    );
+    expect(seeks, hasLength(1));
+    expect(seeks.single.position, isNot(Duration.zero));
+
+    await _disposeSession(tester, session);
+  });
+
+  testWidgets(
+    'cleanup confirmation displays candidates and honors cancellation',
+    (tester) async {
+      final importer = _RecordingImporter(summary: _unusedSummary());
+      final database = db.AppDatabase(NativeDatabase.memory());
+      final bootstrap = AppBootstrap(
+        database: database,
+        playerFactory: FakeTrackPlayerFactory(),
+        audioSessionCoordinator: null,
+        mediaImporterFactory: (_) async => importer,
+      );
+      await tester.pumpWidget(LayeredAudioApp(bootstrap: bootstrap));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('cleanup-unused-media')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('发现 1 个未引用媒体'), findsOneWidget);
+      expect(find.textContaining('128 B'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(importer.cleanCalls, 0);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('cleanup-unused-media')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认删除'));
+      await tester.pumpAndSettle();
+      expect(importer.cleanCalls, 1);
+      expect(importer.lastConfirmed, isTrue);
+      expect(
+        importer.lastAssetIds,
+        contains(importer.summary.assets.single.id),
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await bootstrap.dispose();
+    },
+  );
+
+  testWidgets(
+    'import failure is surfaced through the existing app feedback path',
+    (tester) async {
+      final importer = _RecordingImporter(
+        importResult: ImportBatchResult(
+          items: <ImportItemResult>[
+            ImportItemResult(
+              fileName: 'missing.mp3',
+              failure: AudioFileMissing(),
+            ),
+          ],
+        ),
+      );
+      final database = db.AppDatabase(NativeDatabase.memory());
+      final bootstrap = AppBootstrap(
+        database: database,
+        playerFactory: FakeTrackPlayerFactory(),
+        audioSessionCoordinator: null,
+        mediaImporterFactory: (_) async => importer,
+      );
+      await tester.pumpWidget(LayeredAudioApp(bootstrap: bootstrap));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('import-audio')));
+      await tester.pumpAndSettle();
+      expect(find.text('找不到应用管理的音频文件'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await bootstrap.dispose();
+    },
+  );
 }
 
-MaterialApp _app(MixSessionController session, List<ProjectTrack> tracks) {
+MaterialApp _app(
+  MixSessionController session,
+  List<ProjectTrack> tracks, {
+  PlatformCapabilities capabilities = PlatformCapabilities.native,
+  Map<MediaAssetId, MediaAsset> assets = const <MediaAssetId, MediaAsset>{},
+  Future<void> Function(String title)? onRenameProject,
+  Future<void> Function()? onImport,
+  Future<void> Function(ProjectTrack track)? onRemoveTrack,
+  Future<void> Function(ProjectTrack track)? onReloadTrack,
+  Future<void> Function(ProjectTrack track)? onKeepTrackPaused,
+  Future<void> Function(List<ProjectTrack> tracks)? onReorderTracks,
+  void Function(String region)? onBuildRegion,
+}) {
   return MaterialApp(
     home: CurrentProjectPlayerPage(
       session: session,
       project: _project(tracks),
       tracks: tracks,
-      onImport: () async {},
+      capabilities: capabilities,
+      assets: assets,
+      onRenameProject: onRenameProject,
+      onImport: onImport ?? () async {},
+      onRemoveTrack: onRemoveTrack,
+      onReloadTrack: onReloadTrack,
+      onKeepTrackPaused: onKeepTrackPaused,
+      onReorderTracks: onReorderTracks,
+      onBuildRegion: onBuildRegion,
     ),
   );
 }
 
-MixSessionController _session(List<ProjectTrack> tracks) {
+MixSessionController _session(
+  List<ProjectTrack> tracks, {
+  FakeTrackPlayerFactory? factory,
+}) {
   return MixSessionController(
     project: _project(tracks),
     tracks: tracks,
-    playerFactory: FakeTrackPlayerFactory(),
+    playerFactory: factory ?? FakeTrackPlayerFactory(),
   );
 }
 
@@ -120,4 +765,102 @@ MixProject _project(List<ProjectTrack> tracks) {
     updatedAt: DateTime.utc(2026, 1, 1),
     lastOpenedAt: DateTime.utc(2026, 1, 1),
   );
+}
+
+PlayableSource _source(ProjectTrack track) {
+  return LocalPlayableSource(
+    assetId: track.mediaAssetId,
+    locator: '/managed/${track.id.value}.mp3',
+  );
+}
+
+TrackPlaybackSnapshot _snapshot(
+  ProjectTrack track,
+  TrackPlaybackPhase phase, {
+  Duration position = Duration.zero,
+  Duration? duration,
+  bool playRequested = false,
+  ApplicationFailure? failure,
+}) {
+  return TrackPlaybackSnapshot(
+    trackId: track.id,
+    phase: phase,
+    position: position,
+    duration: duration,
+    playRequested: playRequested,
+    failure: failure,
+  );
+}
+
+Future<void> _disposeSession(
+  WidgetTester tester,
+  MixSessionController session,
+) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.runAsync(
+    () => session.dispose().timeout(const Duration(seconds: 1)),
+  );
+}
+
+UnusedMediaSummary _unusedSummary() {
+  return UnusedMediaSummary(
+    assets: <MediaAsset>[
+      MediaAsset(
+        id: MediaAssetId.parse('unused-asset'),
+        managedLocator: '/managed/unused.mp3',
+        originalName: 'unused.mp3',
+        extension: 'mp3',
+        byteSize: 128,
+        importedAt: DateTime.utc(2026, 1, 1),
+      ),
+    ],
+    totalBytes: 128,
+  );
+}
+
+final class _RecordingImporter implements AppMediaImporter {
+  _RecordingImporter({
+    UnusedMediaSummary? summary,
+    ImportBatchResult? importResult,
+  }) : summary = summary ?? _unusedSummary(),
+       importResult =
+           importResult ?? ImportBatchResult(items: const <ImportItemResult>[]);
+
+  final UnusedMediaSummary summary;
+
+  final ImportBatchResult importResult;
+
+  int cleanCalls = 0;
+  bool? lastConfirmed;
+  List<MediaAssetId> lastAssetIds = const <MediaAssetId>[];
+
+  @override
+  Future<ImportBatchResult> importIntoProject({
+    required ProjectId projectId,
+    ImportCancellationToken? cancellationToken,
+    ImportProgressCallback? onProgress,
+  }) async {
+    return importResult;
+  }
+
+  @override
+  Future<UnusedMediaSummary> findUnusedMedia() async => summary;
+
+  @override
+  Future<MediaCleanupBatchResult> cleanUnusedMedia({
+    required Iterable<MediaAssetId> assetIds,
+    required bool confirmed,
+  }) async {
+    cleanCalls++;
+    lastConfirmed = confirmed;
+    lastAssetIds = List<MediaAssetId>.of(assetIds);
+    return MediaCleanupBatchResult(
+      items: summary.assets
+          .map(
+            (asset) => MediaCleanupItemResult(assetId: asset.id, cleaned: true),
+          )
+          .toList(growable: false),
+      confirmed: confirmed,
+    );
+  }
 }

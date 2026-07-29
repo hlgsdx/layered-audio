@@ -353,6 +353,11 @@ final class BootstrappedProject {
     _disposed = true;
     periodicTimer.cancel();
     try {
+      await session.flushPendingMasterVolume();
+    } catch (_) {
+      // master-volume persistence diagnostics remain isolated from disposal.
+    }
+    try {
       await checkpoint.onSemanticEvent();
     } catch (_) {
       // 最终 checkpoint 失败不能阻止后续播放器和订阅释放。

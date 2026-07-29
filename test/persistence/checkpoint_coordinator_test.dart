@@ -63,6 +63,37 @@ void main() {
     await coordinator.onPeriodicTick();
     expect(masterWriteCount, 1);
   });
+
+  test(
+    'debounces repeated control flushes and persists only the latest value',
+    () async {
+      final clock = FakeClock(DateTime.utc(2026, 1, 1));
+      final sink = RecordingCheckpointSink();
+      var masterWriteCount = 0;
+      Volume? persistedVolume;
+      final coordinator = CheckpointCoordinator(
+        clock: clock,
+        sink: sink,
+        controlDebounce: const Duration(milliseconds: 5),
+        persistMasterVolume: (volume) async {
+          masterWriteCount++;
+          persistedVolume = volume;
+        },
+      );
+
+      coordinator.recordMasterVolume(Volume(0.1));
+      coordinator.scheduleControlFlush();
+      coordinator.recordMasterVolume(Volume(0.25));
+      coordinator.scheduleControlFlush();
+      expect(masterWriteCount, 0);
+
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(masterWriteCount, 1);
+      expect(persistedVolume, Volume(0.25));
+      await coordinator.dispose();
+    },
+  );
 }
 
 TrackCheckpoint _checkpoint(Duration position) {

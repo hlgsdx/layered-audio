@@ -1,0 +1,178 @@
+{
+  "schema_version": 2,
+  "generator": {
+    "path": "test_assets/generate.py",
+    "sha256": "8d256130ed79f3efe4b35e708566ad273547203034e40d7ecb338f1ee17883f9"
+  },
+  "reproducibility": {
+    "random_seed": 20260728,
+    "depends_on": "NumPy and FFmpeg versions and encoder implementation",
+    "python": "3.13.7",
+    "numpy": "2.3.3",
+    "ffmpeg": "ffmpeg version 8.1-tessus  https://evermeet.cx/ffmpeg/  Copyright (c) 2000-2026 the FFmpeg developers",
+    "ffprobe": "unavailable; ffmpeg metadata fallback"
+  },
+  "provenance": {
+    "type": "fully_programmatic_synthesis",
+    "recording": "none",
+    "copyright": "Fully synthetic; no third-party source material",
+    "license": "CC0-equivalent project-generated test material"
+  },
+  "specification": {
+    "duration_seconds": 45.0,
+    "sample_rate_hz": 44100,
+    "channels": 2,
+    "formats": [
+      "WAV",
+      "M4A/AAC",
+      "MP3",
+      "FLAC"
+    ]
+  },
+  "recommended_initial_settings": {
+    "master_volume": 0.55,
+    "track_volume": 0.7
+  },
+  "files": [
+    {
+      "file": "track_01_low_pulse.wav",
+      "sha256": "ce008221f99ec8741e5bdd6a4a599aabc4de1019ab9718ce4498f6f7a14dd4d8",
+      "byte_size": 7938044,
+      "container": "wav",
+      "codec": "pcm_s16le",
+      "duration_seconds": 45.0,
+      "sample_rate_hz": 44100,
+      "channels": 2,
+      "sound_features": [
+        "low-frequency centered pulse",
+        "short transient with fade"
+      ],
+      "test_uses": [
+        "track presence",
+        "low-frequency playback",
+        "pause/resume"
+      ]
+    },
+    {
+      "file": "track_02_warm_pad.m4a",
+      "sha256": "f45831f8ee1c91e21cb98f0d4c75f241c3d1dcc275d38cbff3cd72a7e44bafd2",
+      "byte_size": 1096722,
+      "container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "codec": "aac",
+      "duration_seconds": 45.0,
+      "sample_rate_hz": 44100,
+      "channels": 2,
+      "sound_features": [
+        "continuous harmonic bed",
+        "mid-frequency two-note motif"
+      ],
+      "test_uses": [
+        "continuous playback",
+        "mid-frequency volume changes"
+      ]
+    },
+    {
+      "file": "track_03_glass_chimes.mp3",
+      "sha256": "2bcda518538cdfa573607a9e717ae92720d60d2c82a48d7904cc323ba66182e7",
+      "byte_size": 1080887,
+      "container": "mp3",
+      "codec": "mp3",
+      "duration_seconds": 45.04,
+      "sample_rate_hz": 44100,
+      "channels": 2,
+      "sound_features": [
+        "three-note transient motif",
+        "left-to-right stereo movement"
+      ],
+      "test_uses": [
+        "track presence",
+        "high-frequency playback",
+        "stereo image"
+      ]
+    },
+    {
+      "file": "track_04_pink_noise.flac",
+      "sha256": "47565adc654ebd006a7c5553d5d286a2522dc8b0dbeffa467647775086badd55",
+      "byte_size": 5348300,
+      "container": "flac",
+      "codec": "flac",
+      "duration_seconds": 45.0,
+      "sample_rate_hz": 44100,
+      "channels": 2,
+      "sound_features": [
+        "continuous noise floor",
+        "six-second amplitude breathing"
+      ],
+      "test_uses": [
+        "continuous background",
+        "volume floor",
+        "long-running playback"
+      ]
+    },
+    {
+      "file": "track_05_wood_clicks.wav",
+      "sha256": "facdc7b9a0f0785f64f1c38c3f074cbc1ca6daa2254d8b6c8face1fe2704579d",
+      "byte_size": 7938044,
+      "container": "wav",
+      "codec": "pcm_s16le",
+      "duration_seconds": 45.0,
+      "sample_rate_hz": 44100,
+      "channels": 2,
+      "sound_features": [
+        "five-click repeating rhythm",
+        "alternating stereo panning"
+      ],
+      "test_uses": [
+        "track presence",
+        "seek and timing perception"
+      ]
+    },
+    {
+      "file": "track_06_stereo_beacon.mp3",
+      "sha256": "1694488582e769d701efea9ceb9a86dc2e48046d302a43758ac8e5eea78f478d",
+      "byte_size": 1080887,
+      "container": "mp3",
+      "codec": "mp3",
+      "duration_seconds": 45.04,
+      "sample_rate_hz": 44100,
+      "channels": 2,
+      "sound_features": [
+        "one-second chirp cadence",
+        "alternating stereo routing"
+      ],
+      "test_uses": [
+        "channel routing",
+        "stereo balance",
+        "track presence"
+      ]
+    }
+  ],
+  "player_scenarios": {
+    "1": [
+      "track_01_low_pulse.wav"
+    ],
+    "4": [
+      "track_01_low_pulse.wav",
+      "track_02_warm_pad.m4a",
+      "track_03_glass_chimes.mp3",
+      "track_04_pink_noise.flac"
+    ],
+    "8": [
+      "track_01_low_pulse.wav",
+      "track_02_warm_pad.m4a",
+      "track_03_glass_chimes.mp3",
+      "track_04_pink_noise.flac",
+      "track_05_wood_clicks.wav",
+      "track_06_stereo_beacon.mp3",
+      "track_01_low_pulse.wav",
+      "track_02_warm_pad.m4a"
+    ]
+  },
+  "short_fixture_limitations": {
+    "duration": "45-second fixtures are for functional compatibility and short integration tests only",
+    "excluded_evidence": [
+      "Task 2.5 four-long-track performance baseline",
+      "Task 10.3 one-hour performance evidence"
+    ]
+  }
+}

@@ -25,6 +25,7 @@ final class CurrentProjectPlayerPage extends StatelessWidget {
     this.onKeepTrackPaused,
     this.onReorderTracks,
     this.onCleanupUnusedMedia,
+    this.onBuildRegion,
     super.key,
   });
 
@@ -40,14 +41,18 @@ final class CurrentProjectPlayerPage extends StatelessWidget {
   final Future<void> Function(ProjectTrack track)? onKeepTrackPaused;
   final Future<void> Function(List<ProjectTrack> tracks)? onReorderTracks;
   final Future<void> Function()? onCleanupUnusedMedia;
+  final void Function(String region)? onBuildRegion;
 
   @override
   Widget build(BuildContext context) {
+    onBuildRegion?.call('page');
     return Scaffold(
+      key: const ValueKey<String>('current-project-player-page'),
       appBar: AppBar(
         title: Text(project.title),
         actions: <Widget>[
           IconButton(
+            key: const ValueKey<String>('rename-current-project'),
             onPressed: onRenameProject == null
                 ? null
                 : () => _showRenameDialog(context),
@@ -55,6 +60,7 @@ final class CurrentProjectPlayerPage extends StatelessWidget {
             icon: const Icon(Icons.edit_outlined),
           ),
           IconButton(
+            key: const ValueKey<String>('cleanup-unused-media'),
             onPressed: onCleanupUnusedMedia == null
                 ? null
                 : () => unawaited(onCleanupUnusedMedia!()),
@@ -77,6 +83,7 @@ final class CurrentProjectPlayerPage extends StatelessWidget {
             onReloadTrack: onReloadTrack,
             onKeepTrackPaused: onKeepTrackPaused,
             onReorderTracks: onReorderTracks,
+            onBuildRegion: onBuildRegion,
           );
           if (!desktop) {
             return SizedBox.expand(child: content);
@@ -96,7 +103,10 @@ final class CurrentProjectPlayerPage extends StatelessWidget {
           );
         },
       ),
-      bottomNavigationBar: _AggregateControlBar(session: session),
+      bottomNavigationBar: _AggregateControlBar(
+        session: session,
+        onBuildRegion: onBuildRegion,
+      ),
     );
   }
 
@@ -144,6 +154,7 @@ final class _PlayerContent extends StatelessWidget {
     this.onReorderTracks,
     this.onReloadTrack,
     this.onKeepTrackPaused,
+    this.onBuildRegion,
   });
 
   final MixSessionController session;
@@ -156,9 +167,11 @@ final class _PlayerContent extends StatelessWidget {
   final Future<void> Function(ProjectTrack track)? onReloadTrack;
   final Future<void> Function(ProjectTrack track)? onKeepTrackPaused;
   final Future<void> Function(List<ProjectTrack> tracks)? onReorderTracks;
+  final void Function(String region)? onBuildRegion;
 
   @override
   Widget build(BuildContext context) {
+    onBuildRegion?.call('header');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -173,6 +186,7 @@ final class _PlayerContent extends StatelessWidget {
                 ),
               ),
               FilledButton.icon(
+                key: const ValueKey<String>('import-audio'),
                 onPressed: onImport == null ? null : () => onImport!(),
                 icon: const Icon(Icons.library_add_outlined),
                 label: const Text('导入音频'),
@@ -199,6 +213,7 @@ final class _PlayerContent extends StatelessWidget {
             onReloadTrack: onReloadTrack,
             onKeepTrackPaused: onKeepTrackPaused,
             onReorderTracks: onReorderTracks,
+            onBuildRegion: onBuildRegion,
           ),
         ),
       ],
@@ -216,6 +231,7 @@ final class _ReorderableTrackList extends StatefulWidget {
     this.onReorderTracks,
     this.onReloadTrack,
     this.onKeepTrackPaused,
+    this.onBuildRegion,
   });
 
   final MixSessionController session;
@@ -225,6 +241,7 @@ final class _ReorderableTrackList extends StatefulWidget {
   final Future<void> Function(List<ProjectTrack> tracks)? onReorderTracks;
   final Future<void> Function(ProjectTrack track)? onReloadTrack;
   final Future<void> Function(ProjectTrack track)? onKeepTrackPaused;
+  final void Function(String region)? onBuildRegion;
 
   @override
   State<_ReorderableTrackList> createState() => _ReorderableTrackListState();
@@ -255,7 +272,7 @@ final class _ReorderableTrackListState extends State<_ReorderableTrackList> {
     }
     return ReorderableListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-      buildDefaultDragHandles: true,
+      buildDefaultDragHandles: false,
       itemCount: _tracks.length,
       onReorder: (oldIndex, newIndex) {
         setState(() {
@@ -277,34 +294,59 @@ final class _ReorderableTrackListState extends State<_ReorderableTrackList> {
 
   Widget _buildItem(BuildContext context, int index) {
     final track = _tracks[index];
-    return Padding(
+    return Row(
       key: ValueKey<ProjectTrackId>(track.id),
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: _TrackCard(
-        session: widget.session,
-        track: track,
-        asset: widget.assets[track.mediaAssetId],
-        onReload: widget.onReloadTrack == null
-            ? null
-            : () => widget.onReloadTrack!(track),
-        onKeepPaused: widget.onKeepTrackPaused == null
-            ? null
-            : () => widget.onKeepTrackPaused!(track),
-        onRemove: () async {
-          setState(() => _tracks.removeWhere((item) => item.id == track.id));
-          if (widget.onRemoveTrack != null) {
-            await widget.onRemoveTrack!(track);
-          } else {
-            await widget.session.removeTrack(track.id);
-          }
-        },
-      ),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: _TrackCard(
+              session: widget.session,
+              track: track,
+              asset: widget.assets[track.mediaAssetId],
+              onReload: widget.onReloadTrack == null
+                  ? null
+                  : () => widget.onReloadTrack!(track),
+              onKeepPaused: widget.onKeepTrackPaused == null
+                  ? null
+                  : () => widget.onKeepTrackPaused!(track),
+              onBuildRegion: widget.onBuildRegion,
+              onRemove: () async {
+                setState(
+                  () => _tracks.removeWhere((item) => item.id == track.id),
+                );
+                if (widget.onRemoveTrack != null) {
+                  await widget.onRemoveTrack!(track);
+                } else {
+                  await widget.session.removeTrack(track.id);
+                }
+              },
+            ),
+          ),
+        ),
+        Semantics(
+          container: true,
+          label: '重新排序 ${track.title}',
+          button: true,
+          child: ExcludeSemantics(
+            child: ReorderableDragStartListener(
+              key: ValueKey<String>('reorder-${track.id.value}'),
+              index: index,
+              child: const Padding(
+                padding: EdgeInsets.only(top: 18, left: 4),
+                child: Icon(Icons.drag_handle),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
 /// 单轨卡片只监听自己的 TrackController 状态，高频位置不会刷新页面其他区域。
-final class _TrackCard extends StatefulWidget {
+final class _TrackCard extends StatelessWidget {
   const _TrackCard({
     required this.session,
     required this.track,
@@ -312,6 +354,7 @@ final class _TrackCard extends StatefulWidget {
     required this.onRemove,
     this.onReload,
     this.onKeepPaused,
+    this.onBuildRegion,
   });
 
   final MixSessionController session;
@@ -320,53 +363,18 @@ final class _TrackCard extends StatefulWidget {
   final Future<void> Function() onRemove;
   final Future<void> Function()? onReload;
   final Future<void> Function()? onKeepPaused;
-
-  @override
-  State<_TrackCard> createState() => _TrackCardState();
-}
-
-/// 位置事件只更新卡片自己的采样状态，默认频率为 250ms。
-final class _TrackCardState extends State<_TrackCard> {
-  static const samplePeriod = Duration(milliseconds: 250);
-
-  late TrackControllerState _sampledState = widget.session.trackState(
-    widget.track.id,
-  );
-  late StreamSubscription<TrackControllerState> _subscription;
-  TrackControllerState? _latestState;
-  Timer? _sampleTimer;
-
-  @override
-  void initState() {
-    super.initState();
-    _subscription = widget.session.trackStates(widget.track.id).listen((state) {
-      _latestState = state;
-    });
-    _sampleTimer = Timer.periodic(samplePeriod, (_) {
-      final latest = _latestState;
-      if (latest != null && mounted) {
-        setState(() => _sampledState = latest);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _sampleTimer?.cancel();
-    unawaited(_subscription.cancel());
-    super.dispose();
-  }
+  final void Function(String region)? onBuildRegion;
 
   @override
   Widget build(BuildContext context) {
     return _TrackCardBody(
-      session: widget.session,
-      track: widget.track,
-      asset: widget.asset,
-      state: _sampledState,
-      onRemove: widget.onRemove,
-      onReload: widget.onReload,
-      onKeepPaused: widget.onKeepPaused,
+      session: session,
+      track: track,
+      asset: asset,
+      onRemove: onRemove,
+      onReload: onReload,
+      onKeepPaused: onKeepPaused,
+      onBuildRegion: onBuildRegion,
     );
   }
 }
@@ -377,35 +385,53 @@ final class _TrackCardBody extends StatefulWidget {
     required this.session,
     required this.track,
     required this.asset,
-    required this.state,
     required this.onRemove,
     this.onReload,
     this.onKeepPaused,
+    this.onBuildRegion,
   });
 
   final MixSessionController session;
   final ProjectTrack track;
   final MediaAsset? asset;
-  final TrackControllerState state;
   final Future<void> Function() onRemove;
   final Future<void> Function()? onReload;
   final Future<void> Function()? onKeepPaused;
+  final void Function(String region)? onBuildRegion;
 
   @override
   State<_TrackCardBody> createState() => _TrackCardBodyState();
 }
 
 final class _TrackCardBodyState extends State<_TrackCardBody> {
-  double? _dragMilliseconds;
+  late TrackControllerState _controlState;
+  late StreamSubscription<TrackControllerState> _subscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _controlState = widget.session.trackState(widget.track.id);
+    _subscription = widget.session
+        .trackStates(widget.track.id)
+        .listen(_handleState);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription.cancel());
+    super.dispose();
+  }
+
+  void _handleState(TrackControllerState state) {
+    if (mounted && _trackControlStateChanged(_controlState, state)) {
+      setState(() => _controlState = state);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final snapshot = widget.state.snapshot;
-    final duration = snapshot.duration;
-    final position = _dragMilliseconds == null
-        ? snapshot.position
-        : Duration(milliseconds: _dragMilliseconds!.round());
-    final canSeek = duration != null && duration.inMilliseconds > 0;
+    widget.onBuildRegion?.call('track-static:${widget.track.id.value}');
+    final snapshot = _controlState.snapshot;
     final isPlaying = snapshot.countsAsPlaying;
     final actionLabel = snapshot.phase == TrackPlaybackPhase.completed
         ? '从头重播'
@@ -414,6 +440,7 @@ final class _TrackCardBodyState extends State<_TrackCardBody> {
         : '播放';
 
     return Card(
+      key: ValueKey<String>('track-card-${widget.track.id.value}'),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
         child: Column(
@@ -443,97 +470,107 @@ final class _TrackCardBodyState extends State<_TrackCardBody> {
                     ],
                   ),
                 ),
-                IconButton(
-                  onPressed: () => unawaited(onPlayPause()),
-                  tooltip: actionLabel,
-                  icon: Icon(
-                    snapshot.phase == TrackPlaybackPhase.completed
-                        ? Icons.replay
-                        : isPlaying
-                        ? Icons.pause
-                        : Icons.play_arrow,
+                Semantics(
+                  key: ValueKey<String>('track-play-${widget.track.id.value}'),
+                  container: true,
+                  label: actionLabel,
+                  button: true,
+                  child: IconButton(
+                    onPressed: () => unawaited(onPlayPause()),
+                    tooltip: actionLabel,
+                    icon: Icon(
+                      snapshot.phase == TrackPlaybackPhase.completed
+                          ? Icons.replay
+                          : isPlaying
+                          ? Icons.pause
+                          : Icons.play_arrow,
+                    ),
                   ),
                 ),
-                PopupMenuButton<String>(
-                  tooltip: '轨道操作',
-                  onSelected: (value) {
-                    if (value == 'remove') {
-                      unawaited(widget.onRemove());
-                    }
-                    if (value == 'reload' && widget.onReload != null) {
-                      unawaited(widget.onReload!());
-                    }
-                    if (value == 'keep-paused' && widget.onKeepPaused != null) {
-                      unawaited(widget.onKeepPaused!());
-                    }
-                  },
-                  itemBuilder: (context) => <PopupMenuEntry<String>>[
-                    if (widget.onReload != null)
-                      const PopupMenuItem<String>(
-                        value: 'reload',
-                        child: Text('重新加载'),
-                      ),
-                    if (widget.onKeepPaused != null)
-                      const PopupMenuItem<String>(
-                        value: 'keep-paused',
-                        child: Text('中断后保持暂停'),
-                      ),
-                    const PopupMenuItem<String>(
-                      value: 'remove',
-                      child: Text('移除轨道'),
+                Semantics(
+                  container: true,
+                  label: '轨道操作',
+                  button: true,
+                  child: PopupMenuButton<String>(
+                    key: ValueKey<String>(
+                      'track-menu-${widget.track.id.value}',
                     ),
-                  ],
+                    tooltip: '轨道操作',
+                    onSelected: (value) {
+                      if (value == 'remove') {
+                        unawaited(widget.onRemove());
+                      }
+                      if (value == 'reload' && widget.onReload != null) {
+                        unawaited(widget.onReload!());
+                      }
+                      if (value == 'keep-paused' &&
+                          widget.onKeepPaused != null) {
+                        unawaited(widget.onKeepPaused!());
+                      }
+                    },
+                    itemBuilder: (context) => <PopupMenuEntry<String>>[
+                      if (widget.onReload != null)
+                        PopupMenuItem<String>(
+                          key: ValueKey<String>(
+                            'track-reload-${widget.track.id.value}',
+                          ),
+                          value: 'reload',
+                          child: Text('重新加载'),
+                        ),
+                      if (widget.onKeepPaused != null)
+                        PopupMenuItem<String>(
+                          key: ValueKey<String>(
+                            'track-keep-paused-${widget.track.id.value}',
+                          ),
+                          value: 'keep-paused',
+                          child: Text('中断后保持暂停'),
+                        ),
+                      PopupMenuItem<String>(
+                        key: ValueKey<String>(
+                          'track-remove-${widget.track.id.value}',
+                        ),
+                        value: 'remove',
+                        child: Text('移除轨道'),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            if (canSeek)
-              Slider(
-                min: 0,
-                max: duration.inMilliseconds.toDouble(),
-                value: position.inMilliseconds
-                    .clamp(0, duration.inMilliseconds)
-                    .toDouble(),
-                label: _formatDuration(position),
-                onChanged: (value) => setState(() => _dragMilliseconds = value),
-                onChangeEnd: (value) {
-                  setState(() => _dragMilliseconds = null);
-                  unawaited(
-                    widget.session.seekTrack(
-                      widget.track.id,
-                      Duration(milliseconds: value.round()),
-                    ),
-                  );
-                },
-              )
-            else
-              const LinearProgressIndicator(),
-            Row(
-              children: <Widget>[
-                Text(_formatDuration(position)),
-                const Spacer(),
-                Text(duration == null ? '时长未知' : _formatDuration(duration)),
-              ],
+            _TrackProgress(
+              session: widget.session,
+              track: widget.track,
+              onBuildRegion: widget.onBuildRegion,
             ),
             Row(
               children: <Widget>[
-                IconButton(
-                  onPressed: () => unawaited(
-                    widget.session.setTrackMuted(
-                      widget.track.id,
-                      !widget.state.muted,
+                Semantics(
+                  key: ValueKey<String>('track-mute-${widget.track.id.value}'),
+                  container: true,
+                  label: _controlState.muted ? '取消静音' : '静音',
+                  button: true,
+                  child: IconButton(
+                    onPressed: () => unawaited(
+                      widget.session.setTrackMuted(
+                        widget.track.id,
+                        !_controlState.muted,
+                      ),
                     ),
-                  ),
-                  tooltip: widget.state.muted ? '取消静音' : '静音',
-                  icon: Icon(
-                    widget.state.muted ? Icons.volume_off : Icons.volume_up,
+                    tooltip: _controlState.muted ? '取消静音' : '静音',
+                    icon: Icon(
+                      _controlState.muted ? Icons.volume_off : Icons.volume_up,
+                    ),
                   ),
                 ),
                 Expanded(
                   child: Slider(
+                    key: ValueKey<String>(
+                      'track-volume-${widget.track.id.value}',
+                    ),
                     min: 0,
                     max: 1,
-                    value: widget.state.trackVolume.value,
+                    value: _controlState.trackVolume.value,
                     label: '轨道音量',
                     onChanged: (value) => unawaited(
                       widget.session.setTrackVolume(
@@ -555,11 +592,106 @@ final class _TrackCardBodyState extends State<_TrackCardBody> {
   }
 
   Future<void> onPlayPause() async {
-    if (widget.state.snapshot.countsAsPlaying) {
+    if (_controlState.snapshot.countsAsPlaying) {
       await widget.session.pauseTrack(widget.track.id);
     } else {
       await widget.session.playTrack(widget.track.id);
     }
+  }
+}
+
+/// 位置和拖动预览是独立的高频区域，避免重建卡片标题、菜单和静态控制。
+final class _TrackProgress extends StatefulWidget {
+  const _TrackProgress({
+    required this.session,
+    required this.track,
+    this.onBuildRegion,
+  });
+
+  final MixSessionController session;
+  final ProjectTrack track;
+  final void Function(String region)? onBuildRegion;
+
+  @override
+  State<_TrackProgress> createState() => _TrackProgressState();
+}
+
+final class _TrackProgressState extends State<_TrackProgress> {
+  static const samplePeriod = Duration(milliseconds: 250);
+
+  late TrackControllerState _sampledState = widget.session.trackState(
+    widget.track.id,
+  );
+  late StreamSubscription<TrackControllerState> _subscription;
+  TrackControllerState? _latestState;
+  Timer? _sampleTimer;
+  double? _dragMilliseconds;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = widget.session.trackStates(widget.track.id).listen((state) {
+      _latestState = state;
+    });
+    _sampleTimer = Timer.periodic(samplePeriod, (_) {
+      final latest = _latestState;
+      if (latest != null && mounted) {
+        setState(() => _sampledState = latest);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _sampleTimer?.cancel();
+    unawaited(_subscription.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    widget.onBuildRegion?.call('progress:${widget.track.id.value}');
+    final snapshot = _sampledState.snapshot;
+    final duration = snapshot.duration;
+    final position = _dragMilliseconds == null
+        ? snapshot.position
+        : Duration(milliseconds: _dragMilliseconds!.round());
+    final canSeek = duration != null && duration.inMilliseconds > 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (canSeek)
+          Slider(
+            key: ValueKey<String>('track-seek-${widget.track.id.value}'),
+            min: 0,
+            max: duration.inMilliseconds.toDouble(),
+            value: position.inMilliseconds
+                .clamp(0, duration.inMilliseconds)
+                .toDouble(),
+            label: _formatDuration(position),
+            onChanged: (value) => setState(() => _dragMilliseconds = value),
+            onChangeEnd: (value) {
+              setState(() => _dragMilliseconds = null);
+              unawaited(
+                widget.session.seekTrack(
+                  widget.track.id,
+                  Duration(milliseconds: value.round()),
+                ),
+              );
+            },
+          )
+        else
+          const LinearProgressIndicator(),
+        Row(
+          children: <Widget>[
+            Text(_formatDuration(position)),
+            const Spacer(),
+            Text(duration == null ? '时长未知' : _formatDuration(duration)),
+          ],
+        ),
+      ],
+    );
   }
 }
 
@@ -591,9 +723,10 @@ final class _FailureTreatment extends StatelessWidget {
 
 /// 聚合控制条只显示数量、master 音量和混音运输命令，不制造全局时间轴。
 final class _AggregateControlBar extends StatelessWidget {
-  const _AggregateControlBar({required this.session});
+  const _AggregateControlBar({required this.session, this.onBuildRegion});
 
   final MixSessionController session;
+  final void Function(String region)? onBuildRegion;
 
   @override
   Widget build(BuildContext context) {
@@ -601,6 +734,7 @@ final class _AggregateControlBar extends StatelessWidget {
       stream: session.states,
       initialData: session.state,
       builder: (context, snapshot) {
+        onBuildRegion?.call('aggregate');
         final state = snapshot.data ?? session.state;
         final playing =
             state.masterPlaybackState == MasterPlaybackState.playing ||
@@ -616,6 +750,7 @@ final class _AggregateControlBar extends StatelessWidget {
                 child: Row(
                   children: <Widget>[
                     IconButton(
+                      key: const ValueKey<String>('aggregate-play-pause'),
                       onPressed: () => unawaited(
                         playing ? session.pauseAll() : session.playAll(),
                       ),
@@ -623,6 +758,7 @@ final class _AggregateControlBar extends StatelessWidget {
                       icon: Icon(playing ? Icons.pause : Icons.play_arrow),
                     ),
                     IconButton(
+                      key: const ValueKey<String>('aggregate-stop'),
                       onPressed: () => unawaited(session.stopAll()),
                       tooltip: '停止全部轨道',
                       icon: const Icon(Icons.stop),
@@ -634,6 +770,7 @@ final class _AggregateControlBar extends StatelessWidget {
                       child: Semantics(
                         label: '主音量',
                         child: Slider(
+                          key: const ValueKey<String>('master-volume'),
                           min: 0,
                           max: 1,
                           value: state.masterVolume.value,
@@ -652,6 +789,22 @@ final class _AggregateControlBar extends StatelessWidget {
       },
     );
   }
+}
+
+bool _trackControlStateChanged(
+  TrackControllerState previous,
+  TrackControllerState next,
+) {
+  final previousSnapshot = previous.snapshot;
+  final nextSnapshot = next.snapshot;
+  return previousSnapshot.phase != nextSnapshot.phase ||
+      previousSnapshot.playRequested != nextSnapshot.playRequested ||
+      previousSnapshot.duration != nextSnapshot.duration ||
+      previousSnapshot.effectiveVolume != nextSnapshot.effectiveVolume ||
+      previousSnapshot.failure?.code != nextSnapshot.failure?.code ||
+      previous.trackVolume != next.trackVolume ||
+      previous.muted != next.muted ||
+      previous.intent != next.intent;
 }
 
 /// 桌面侧栏只提供当前项目、导入和设置入口，不暴露完整项目浏览器。

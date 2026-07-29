@@ -4,21 +4,39 @@ import 'package:layered_audio/features/mix_session/infrastructure/audio_policy.d
 
 void main() {
   // 政策测试确保 mix-with-others 不会悄然变成 duck 或 exclusive。
-  test('default policy mixes without ducking or exclusive focus', () {
-    const adapter = DefaultAudioPolicyAdapter();
-    final mapping = adapter.map(AudioPolicy.mixWithOthers, platform: 'macos');
+  for (final platform in const <String>[
+    'ios',
+    'macos',
+    'android',
+    'windows',
+    'linux',
+    'web',
+  ]) {
+    test('maps default mix policy for $platform', () {
+      const adapter = DefaultAudioPolicyAdapter();
+      final mapping = adapter.map(
+        AudioPolicy.mixWithOthers,
+        platform: platform,
+      );
 
-    expect(mapping.fidelity, AudioPolicyFidelity.exact);
-    expect(mapping.usesExclusiveFocus, isFalse);
-    expect(mapping.intentionallyDucksOtherAudio, isFalse);
-  });
+      expect(mapping.requestedPolicy, AudioPolicy.mixWithOthers);
+      expect(
+        mapping.fidelity,
+        platform == 'web'
+            ? AudioPolicyFidelity.bestEffort
+            : AudioPolicyFidelity.exact,
+      );
+      expect(mapping.usesExclusiveFocus, isFalse);
+      expect(mapping.intentionallyDucksOtherAudio, isFalse);
+    });
+  }
 
-  test('web reports best effort fidelity and exclusive remains extensible', () {
+  test('exclusive remains an explicit future extension', () {
     const adapter = DefaultAudioPolicyAdapter();
-    final web = adapter.map(AudioPolicy.mixWithOthers, platform: 'web');
     final exclusive = adapter.map(AudioPolicy.exclusive, platform: 'future');
 
-    expect(web.fidelity, AudioPolicyFidelity.bestEffort);
+    expect(exclusive.requestedPolicy, AudioPolicy.exclusive);
+    expect(exclusive.fidelity, AudioPolicyFidelity.bestEffort);
     expect(exclusive.usesExclusiveFocus, isTrue);
     expect(exclusive.intentionallyDucksOtherAudio, isFalse);
   });

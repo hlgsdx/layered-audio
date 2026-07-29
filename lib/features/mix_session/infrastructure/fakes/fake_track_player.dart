@@ -56,11 +56,13 @@ final class FakeTrackPlayer implements TrackPlayer {
     required this.trackId,
     this.failurePlan = const FakePlayerFailurePlan(),
     this.knownDuration,
+    this.commandDelays = const <FakePlayerCommandKind, Duration>{},
   }) : _snapshot = TrackPlaybackSnapshot.idle(trackId);
 
   final ProjectTrackId trackId;
   final FakePlayerFailurePlan failurePlan;
   final Duration? knownDuration;
+  final Map<FakePlayerCommandKind, Duration> commandDelays;
   final StreamController<TrackPlaybackSnapshot> _snapshotController =
       StreamController<TrackPlaybackSnapshot>.broadcast(sync: true);
   final List<FakePlayerCommand> commands = <FakePlayerCommand>[];
@@ -97,6 +99,7 @@ final class FakeTrackPlayer implements TrackPlayer {
         effectiveVolume: _snapshot.effectiveVolume,
       ),
     );
+    await _delayIfConfigured(FakePlayerCommandKind.load);
     _throwIfConfigured(FakePlayerCommandKind.load);
     emit(
       TrackPlaybackSnapshot(
@@ -113,6 +116,7 @@ final class FakeTrackPlayer implements TrackPlayer {
   @override
   Future<void> play() async {
     _record(FakePlayerCommandKind.play);
+    await _delayIfConfigured(FakePlayerCommandKind.play);
     _throwIfConfigured(FakePlayerCommandKind.play);
     emit(
       _snapshot.copyWith(
@@ -125,6 +129,7 @@ final class FakeTrackPlayer implements TrackPlayer {
   @override
   Future<void> pause() async {
     _record(FakePlayerCommandKind.pause);
+    await _delayIfConfigured(FakePlayerCommandKind.pause);
     _throwIfConfigured(FakePlayerCommandKind.pause);
     emit(
       _snapshot.copyWith(
@@ -137,6 +142,7 @@ final class FakeTrackPlayer implements TrackPlayer {
   @override
   Future<void> stop() async {
     _record(FakePlayerCommandKind.stop);
+    await _delayIfConfigured(FakePlayerCommandKind.stop);
     _throwIfConfigured(FakePlayerCommandKind.stop);
     emit(
       _snapshot.copyWith(
@@ -150,6 +156,7 @@ final class FakeTrackPlayer implements TrackPlayer {
   @override
   Future<void> seek(Duration position) async {
     _record(FakePlayerCommandKind.seek, position: position);
+    await _delayIfConfigured(FakePlayerCommandKind.seek);
     _throwIfConfigured(FakePlayerCommandKind.seek);
     emit(
       _snapshot.copyWith(
@@ -165,6 +172,7 @@ final class FakeTrackPlayer implements TrackPlayer {
   @override
   Future<void> setVolume(double value) async {
     _record(FakePlayerCommandKind.setVolume, volume: value);
+    await _delayIfConfigured(FakePlayerCommandKind.setVolume);
     _throwIfConfigured(FakePlayerCommandKind.setVolume);
     emit(_snapshot.copyWith(effectiveVolume: value));
   }
@@ -183,6 +191,13 @@ final class FakeTrackPlayer implements TrackPlayer {
       ),
     );
     await _snapshotController.close();
+  }
+
+  Future<void> _delayIfConfigured(FakePlayerCommandKind kind) async {
+    final delay = commandDelays[kind];
+    if (delay != null && delay > Duration.zero) {
+      await Future<void>.delayed(delay);
+    }
   }
 
   void _record(
@@ -209,10 +224,13 @@ final class FakeTrackPlayerFactory implements TrackPlayerFactory {
   FakeTrackPlayerFactory({
     this.failurePlans = const <ProjectTrackId, FakePlayerFailurePlan>{},
     this.durations = const <ProjectTrackId, Duration?>{},
+    this.commandDelays =
+        const <ProjectTrackId, Map<FakePlayerCommandKind, Duration>>{},
   });
 
   final Map<ProjectTrackId, FakePlayerFailurePlan> failurePlans;
   final Map<ProjectTrackId, Duration?> durations;
+  final Map<ProjectTrackId, Map<FakePlayerCommandKind, Duration>> commandDelays;
   final Map<ProjectTrackId, FakeTrackPlayer> created =
       <ProjectTrackId, FakeTrackPlayer>{};
   final List<FakeTrackPlayer> createdInstances = <FakeTrackPlayer>[];
@@ -223,6 +241,8 @@ final class FakeTrackPlayerFactory implements TrackPlayerFactory {
       trackId: trackId,
       failurePlan: failurePlans[trackId] ?? const FakePlayerFailurePlan(),
       knownDuration: durations[trackId],
+      commandDelays:
+          commandDelays[trackId] ?? const <FakePlayerCommandKind, Duration>{},
     );
     created[trackId] = player;
     createdInstances.add(player);

@@ -13,7 +13,7 @@
 - [x] 2.1 Use the Flutter 3.38.10 resolver to pin compatible stable versions of `flutter_riverpod`, `just_audio`, Drift packages, `path_provider`, `file_selector`, `audio_session`, and only the minimum supporting packages; retain the lockfile in project changes and record deviations from `design.md`.
 - [x] 2.2 Pin a Dart-3.10-compatible `build_runner` and aligned `drift`/`drift_dev` versions; prove deterministic Drift generation on a minimal schema fixture.
 - [x] 2.3 Produce a transitive dependency and license inventory, including native Windows/Linux media libraries, and block any dependency whose redistribution obligations are unacceptable or unclear.
-- [ ] 2.4 Build a disposable `TrackPlayer` compatibility harness using local licensed MP3, M4A/AAC, WAV, and FLAC fixtures for one, four, and eight players; do not leak plugin types into the application contracts.
+- [x] 2.4 Build a disposable `TrackPlayer` compatibility harness using local licensed MP3, M4A/AAC, WAV, and FLAC fixtures for one, four, and eight players; do not leak plugin types into the application contracts.
 - [ ] 2.5 On iOS and macOS, verify one, four, and eight `just_audio` players can load, play, pause, seek, change volume, stop, and dispose independently; use four long tracks for the primary performance baseline and record device/simulator, OS, plugin, and fixture results.
 - [ ] 2.6 On Windows 10 and Windows 11 x64 target hardware, evaluate `just_audio_windows` first against the same one/four/eight-player functional matrix and four-long-track run; select it only if codec, architecture, and lifecycle gates pass.
 - [ ] 2.7 If the WinRT candidate fails, evaluate `just_audio_media_kit` on Windows x64, including native architecture support, packaging, memory, binary size, and license gates; document the selected Windows backend, rejected alternative, and unverified ARM64 status.
@@ -77,9 +77,9 @@
 - [x] 7.1 Implement `MixSessionController` current-project lifecycle, project-track-controller ownership, partial-result aggregation, and serialized/epoch-guarded commands.
 - [x] 7.2 Implement aggregate play with no plan, aggregate pause capture, exact aggregate resume, interruption capture/no-auto-resume/user resume, typed-plan priority, aggregate stop, playing count, and mixed/master-paused/interruption-paused/degraded states.
 - [x] 7.3 Implement both typed resume-plan updates for individual play/pause/stop/keep-paused, remove, add, reload failure, completion replay, and project switch.
-- [ ] 7.4 Implement master-volume fan-out and effective-volume recomputation with coalesced player updates and debounced persistence.
+- [x] 7.4 Implement master-volume fan-out and effective-volume recomputation with coalesced player updates and debounced persistence.
 - [x] 7.5 Implement unified `AudioPolicy` mapping with mix-with-others default, no intentional ducking/exclusive focus, future exclusive extensibility, platform-fidelity diagnostics, and `AudioSessionCoordinator` handling for interruption, headphone/route change, and lifecycle checkpoint/pause policy.
-- [ ] 7.6 Test one-track aggregate controls, the three-playing/one-individually-paused aggregate scenario, distinct interruption capture, interruption ending silently, per-track interruption opt-out, simultaneous-plan priority, add/remove during pauses, partial player failure, stale async completion, stop clearing both plans, and per-platform audio-policy mapping.
+- [x] 7.6 Test one-track aggregate controls, the three-playing/one-individually-paused aggregate scenario, distinct interruption capture, interruption ending silently, per-track interruption opt-out, simultaneous-plan priority, add/remove during pauses, partial player failure, stale async completion, stop clearing both plans, and per-platform audio-policy mapping.
 - [ ] 7.7 Run format, analyze, controller/unit tests, strict OpenSpec validation, and available primary-platform audio-session checks.
 - [ ] 7.8 Acceptance: resume behavior is determined only by distinct typed aggregate/interruption plans plus explicit per-track intent, one player failure never automatically stops siblings, and every aggregate command has deterministic partial-success reporting.
 
@@ -91,18 +91,18 @@
 - [x] 8.4 Implement a persistent aggregate surface with directly accessible labeled master volume, playing count, aggregate play/pause, stop, system-interruption status, and per-track keep-paused opt-out; omit misleading previous/next actions.
 - [x] 8.5 Implement per-track sampled presentation providers at a default 250-millisecond cadence and `select`-based aggregate subscriptions.
 - [x] 8.6 Add current-project rename, confirmed unused-media cleanup UI, explicit Web experimental/unavailable capability labels, semantic labels, focus/touch targets, unknown-duration treatment, mixed/degraded/interruption-paused state, and user-readable structured errors.
-- [ ] 8.7 Add widget tests for one/eight-track lists, every track phase including completed, current-project-only scope/rename, cleanup confirmation, interruption status/opt-out, Web capabilities, master controls, mixed state, imports/errors, reorder, slider sampling, semantics, and rebuild-count isolation.
+- [x] 8.7 Add widget tests for one/eight-track lists, every track phase including completed, current-project-only scope/rename, cleanup confirmation, interruption status/opt-out, Web capabilities, master controls, mixed state, imports/errors, reorder, slider sampling, semantics, and rebuild-count isolation.
 - [x] 8.8 Run format, analyze, widget/unit tests, strict OpenSpec validation, and iOS simulator plus available mobile builds.
-- [ ] 8.9 Acceptance: one track's position tick does not rebuild unrelated cards or the page, master volume is reachable on the primary screen, and no global progress is shown.
+- [x] 8.9 Acceptance: one track's position tick does not rebuild unrelated cards or the page, master volume is reachable on the primary screen, and no global progress is shown.
 
-## 9. Desktop responsive presentation
+## 9. Cross-platform wide-screen capability
 
 - [x] 9.1 Implement desktop breakpoints and a desktop-specific shell with current-project/import/settings navigation, flexible main track content, and persistent aggregate controls without a full project browser.
-- [ ] 9.2 Implement dense track rows/cards that preserve all mobile capabilities while supporting pointer, keyboard, focus, window resizing, and accessible reordering.
+- [ ] 9.2 Implement layout-neutral wide-screen track presentation that preserves all current-player capabilities while supporting pointer, keyboard, focus, window resizing, accessible reordering, filename overflow inspection, semantic accessibility, and local rebuild boundaries; do not require a sidebar, multi-region shell, dense desktop rows, or another final visual-layout strategy.
 - [x] 9.3 Keep layout switching presentation-only so resizing does not recreate players, reset tracks, or lose slider/session state.
-- [ ] 9.4 Add breakpoint, resize, keyboard/focus, reorder, overflow, and rebuild-isolation widget tests.
+- [ ] 9.4 Add resize, narrow/wide usability, keyboard/focus, reorder, overflow, semantic-accessibility, and rebuild-isolation widget tests without prescribing a desktop breakpoint structure or visual layout policy.
 - [ ] 9.5 Run format, analyze, widget/unit tests, strict OpenSpec validation, `flutter build macos`, and the corresponding Windows build/test commands on Windows.
-- [ ] 9.6 Acceptance: desktop is not an enlarged phone column, layout changes preserve runtime state, and macOS plus Windows build/interaction gates have recorded evidence.
+- [ ] 9.6 Acceptance: narrow/wide resizing preserves runtime state and all required interaction/accessibility capabilities, essential controls remain usable without overlap, and macOS plus Windows build/interaction gates have recorded evidence; this bootstrap acceptance does not prescribe a sidebar, multi-region desktop layout, or a shared stretched visual strategy.
 
 ## 10. Integration, performance, and release evidence
 

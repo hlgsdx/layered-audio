@@ -61,17 +61,31 @@ controls as primary transport actions.
 - **THEN** the UI SHALL communicate the mixed state and playing count
 - **AND** aggregate pause/play SHALL delegate to the explicit session state machine
 
-### Requirement: Provide a desktop-specific layout
-At desktop breakpoints, the application SHALL use a responsive layout with a
-current-project/import/settings sidebar or equivalent navigation region, a
-flexible main track region, and a persistent aggregate control strip rather
-than merely scaling the mobile column.
+### Requirement: Maintain width-independent player usability
+Across narrow and wide viewport widths, the application SHALL preserve the
+current project's player/session state and required interaction capabilities.
+The bootstrap requirement is layout-neutral: it SHALL NOT require or prohibit a
+sidebar, split view, multi-region shell, card density, maximum content width,
+or a particular stretching strategy; a later Presentation change owns those
+visual and layout choices.
 
-#### Scenario: Cross a desktop breakpoint
+#### Scenario: Resize an open project
 - **GIVEN** the player is showing an open project
-- **WHEN** the viewport enters the desktop breakpoint
-- **THEN** navigation and track content SHALL reorganize into desktop regions
-- **AND** playback/session state SHALL remain unchanged
+- **WHEN** the viewport changes between narrow and wide constraints
+- **THEN** players SHALL NOT be recreated
+- **AND** tracks, local slider drag state, and session state SHALL NOT reset or
+  be lost
+- **AND** the resize SHALL NOT branch Domain, Application, persistence, import,
+  playback, or aggregate/interruption-resume behavior
+
+#### Scenario: Use a wide viewport
+- **GIVEN** the player is rendered on a tablet, desktop, or wide-Web viewport
+- **WHEN** the user uses pointer or keyboard interaction
+- **THEN** track controls, aggregate controls, keyboard focus, accessible
+  reorder, filename overflow inspection, and semantic labels SHALL remain
+  reachable and usable
+- **AND** essential controls SHALL NOT overlap or become inoperable merely
+  because the viewport is wide
 
 ### Requirement: Present only the current project in the MVP
 The MVP UI SHALL automatically present the current/default project, SHALL allow

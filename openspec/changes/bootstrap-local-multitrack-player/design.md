@@ -15,8 +15,11 @@ optimize for tens or hundreds of simultaneous players. iOS, macOS, and Windows
 
 The supplied mobile reference establishes hierarchy rather than pixel output:
 project/aggregate status, a vertical set of independently controlled track
-cards, an always-accessible aggregate control surface, and navigation. Desktop
-must use a denser, multi-region layout instead of scaling the phone screen.
+cards, an always-accessible aggregate control surface, and navigation. This
+bootstrap change defines the cross-platform interaction and state-preservation
+baseline at narrow and wide widths; it deliberately does not prescribe a
+sidebar, desktop multi-region composition, or other final visual layout
+strategy.
 
 The architecture must tolerate small start-time differences. It must not imply
 a shared sample clock, a common timeline, or a meaningful global position.
@@ -218,7 +221,7 @@ Runtime objects:
   snapshots plus explicit orchestration state; it is not inferred by a Widget.
 
 UI-only objects remain local to presentation: slider drag values, expansion,
-selection, focus, scroll position, and sidebar visibility.
+selection, focus, scroll position, and presentation-only navigation visibility.
 
 Alternative considered: serialize a single state graph containing player
 instances and UI flags. It was rejected because player lifecycle, migrations,
@@ -513,15 +516,17 @@ Mobile keeps the reference hierarchy:
 - a persistent aggregate bar exposes master volume, play/pause, and stop;
 - navigation excludes misleading previous/next transport semantics.
 
-The MVP has no project browser. Mobile and desktop may reserve navigation space
-for a future browser, but they display only the automatically selected current
-project and allow renaming it. Search, copy, archive, and batch delete are not
-present.
+The MVP has no project browser. Presentation surfaces display only the
+automatically selected current project and allow renaming it. Search, copy,
+archive, and batch delete are not present.
 
-Desktop uses a sidebar for current-project actions/import/settings, a flexible
-central track region with denser rows/cards and keyboard/focus support, and a
-persistent bottom aggregate strip. Breakpoints are presentation policy and
-receive widget tests; they do not branch business behavior.
+At narrow and wide widths, Presentation SHALL preserve pointer, keyboard,
+focus, accessible reorder, filename overflow inspection, semantic
+accessibility, and local rebuild boundaries. Resizing SHALL not recreate
+players, reset tracks, or lose slider/session state, and essential controls
+SHALL remain usable without overlap. The bootstrap deliberately leaves sidebar,
+split-view, multi-region, card-density, and stretching policy to a later
+Presentation change; width adaptation never branches business behavior.
 
 Each track card subscribes only to its track's sampled presentation state.
 Aggregate controls subscribe to aggregate fields only. Slider drag and card

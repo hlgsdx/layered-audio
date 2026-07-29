@@ -59,6 +59,7 @@ final class MixSessionController {
     required Iterable<ProjectTrack> tracks,
     required TrackPlayerFactory playerFactory,
     PlatformCapabilities capabilities = PlatformCapabilities.native,
+    this.masterVolumeUpdateWindow = const Duration(milliseconds: 75),
     this.onMasterVolumeChanged,
   }) : _projectId = project.id,
        _masterVolume = project.masterVolume,
@@ -73,6 +74,7 @@ final class MixSessionController {
   final ProjectId _projectId;
   final TrackPlayerFactory _playerFactory;
   final PlatformCapabilities _capabilities;
+  final Duration masterVolumeUpdateWindow;
   final Future<void> Function(Volume volume)? onMasterVolumeChanged;
   final Map<ProjectTrackId, TrackController> _controllers =
       <ProjectTrackId, TrackController>{};
@@ -87,6 +89,7 @@ final class MixSessionController {
   InterruptionResumePlan? _interruptionResumePlan;
   int _epoch = 0;
   Future<void> _commandTail = Future<void>.value();
+  _MasterVolumeBatch? _masterVolumeBatch;
   bool _disposed = false;
 
   /// 当前会话的不可变聚合状态。
@@ -331,35 +334,31 @@ final class MixSessionController {
     });
   }
 
-  /// master volume 逐轨 fan-out；轨道失败只出现在部分结果，不停止 sibling。
+  /// Master volume 逐轨 fan-out；连续滑块值在 75ms 窗口内合并为最后一次
+  /// player 更新，持久化回调也只收到该批次的最终值。
   Future<SessionCommandResult> setMasterVolume(Volume volume) async {
-    return _serialize(() async {
-      _ensureActive();
-      _masterVolume = volume;
-      final result = await _runForTracks(
-        _controllers.keys,
-        (controller) => controller.setMasterVolume(volume),
-      );
-      var finalResult = result;
-      try {
-        await onMasterVolumeChanged?.call(volume);
-      } catch (error, stackTrace) {
-        final failure = error is ApplicationFailure
-            ? error
-            : DatabaseFailure(cause: error, stackTrace: stackTrace);
-        final outcomes = <ProjectTrackId, ApplicationFailure?>{
-          ...result.outcomes,
-        };
-        for (final id in _controllers.keys) {
-          outcomes[id] ??= failure;
-        }
-        finalResult = SessionCommandResult(
-          Map<ProjectTrackId, ApplicationFailure?>.unmodifiable(outcomes),
-        );
-      }
-      _publish();
-      return finalResult;
-    });
+    _ensureActive();
+    final completer = Completer<SessionCommandResult>();
+    final currentBatch = _masterVolumeBatch;
+    if (currentBatch != null) {
+      currentBatch.volume = volume;
+      currentBatch.waiters.add(completer);
+      return completer.future;
+    }
+
+    final batch = _MasterVolumeBatch(volume)..waiters.add(completer);
+    _masterVolumeBatch = batch;
+    unawaited(_serialize(() => _runMasterVolumeBatch(batch)));
+    return completer.future;
+  }
+
+  /// 在生命周期 checkpoint 前等待当前 master-volume player 批次完成。
+  Future<SessionCommandResult?> flushPendingMasterVolume() async {
+    final batch = _masterVolumeBatch;
+    if (batch == null || batch.waiters.isEmpty) {
+      return null;
+    }
+    return batch.waiters.first.future;
   }
 
   /// 释放项目内所有播放器和订阅，调用可重复执行。
@@ -446,6 +445,55 @@ final class MixSessionController {
     );
   }
 
+  Future<void> _runMasterVolumeBatch(_MasterVolumeBatch batch) async {
+    try {
+      await Future<void>.delayed(masterVolumeUpdateWindow);
+      if (!identical(_masterVolumeBatch, batch)) {
+        return;
+      }
+      _masterVolumeBatch = null;
+      final result = await _applyMasterVolume(batch.volume);
+      for (final waiter in batch.waiters) {
+        if (!waiter.isCompleted) {
+          waiter.complete(result);
+        }
+      }
+    } catch (error, stackTrace) {
+      for (final waiter in batch.waiters) {
+        if (!waiter.isCompleted) {
+          waiter.completeError(error, stackTrace);
+        }
+      }
+    }
+  }
+
+  Future<SessionCommandResult> _applyMasterVolume(Volume volume) async {
+    _masterVolume = volume;
+    final result = await _runForTracks(
+      _controllers.keys,
+      (controller) => controller.setMasterVolume(volume),
+    );
+    var finalResult = result;
+    try {
+      await onMasterVolumeChanged?.call(volume);
+    } catch (error, stackTrace) {
+      final failure = error is ApplicationFailure
+          ? error
+          : DatabaseFailure(cause: error, stackTrace: stackTrace);
+      final outcomes = <ProjectTrackId, ApplicationFailure?>{
+        ...result.outcomes,
+      };
+      for (final id in _controllers.keys) {
+        outcomes[id] ??= failure;
+      }
+      finalResult = SessionCommandResult(
+        Map<ProjectTrackId, ApplicationFailure?>.unmodifiable(outcomes),
+      );
+    }
+    _publish();
+    return finalResult;
+  }
+
   void _removeFromPlans(ProjectTrackId trackId) {
     _aggregateResumePlan = _aggregateResumePlan?.without(trackId);
     _interruptionResumePlan = _interruptionResumePlan?.without(trackId);
@@ -523,6 +571,14 @@ final class MixSessionController {
       throw ResourceDisposedFailure();
     }
   }
+}
+
+final class _MasterVolumeBatch {
+  _MasterVolumeBatch(this.volume);
+
+  Volume volume;
+  final List<Completer<SessionCommandResult>> waiters =
+      <Completer<SessionCommandResult>>[];
 }
 
 /// 避免与纯值对象中的同名函数冲突，同时保持 session API 自解释。

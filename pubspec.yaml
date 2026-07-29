@@ -30,3 +30,11 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - test_assets/audio/manifest.json
+    - test_assets/audio/track_01_low_pulse.wav
+    - test_assets/audio/track_02_warm_pad.m4a
+    - test_assets/audio/track_03_glass_chimes.mp3
+    - test_assets/audio/track_04_pink_noise.flac
+    - test_assets/audio/track_05_wood_clicks.wav
+    - test_assets/audio/track_06_stereo_beacon.mp3
