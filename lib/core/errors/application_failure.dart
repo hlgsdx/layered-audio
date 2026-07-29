@@ -11,6 +11,9 @@ enum ApplicationFailureCode {
   storageUnavailable,
   databaseFailure,
   permissionDenied,
+  backgroundMediaSessionUnavailable,
+  backgroundMediaSessionInitializationFailed,
+  backgroundMediaCommandFailed,
   resourceDisposed,
   unexpected,
 }
@@ -166,6 +169,87 @@ final class PermissionDenied extends ApplicationFailure {
   }) : super(code: ApplicationFailureCode.permissionDenied);
 }
 
+/// 后台媒体失败共享的、不会泄露插件对象的边界信息。
+abstract class BackgroundMediaFailure extends ApplicationFailure {
+  /// 创建带平台和操作诊断的后台媒体失败。
+  BackgroundMediaFailure({
+    required super.code,
+    required super.userMessage,
+    required this.platform,
+    required this.operation,
+    Map<String, String> diagnosticMetadata = const <String, String>{},
+    super.cause,
+    super.stackTrace,
+    super.retryable,
+  }) : super(
+         diagnosticMetadata: _safeBackgroundMediaDiagnostics(
+           platform: platform,
+           operation: operation,
+           additional: diagnosticMetadata,
+         ),
+       );
+
+  /// 产生失败的平台标识，例如 `ios`、`android` 或 `web`。
+  final String platform;
+
+  /// 失败发生的应用操作，例如 `initialize` 或 `pause`。
+  final String operation;
+}
+
+/// 当前平台没有可用的后台媒体会话或系统控制能力。
+final class BackgroundMediaSessionUnavailable extends BackgroundMediaFailure {
+  /// 创建后台媒体会话不可用失败。
+  BackgroundMediaSessionUnavailable({
+    super.platform = 'unknown',
+    super.operation = 'unknown',
+    super.userMessage = '当前平台不可用后台媒体控制',
+    super.diagnosticMetadata,
+    super.cause,
+    super.stackTrace,
+    super.retryable,
+  }) : super(code: ApplicationFailureCode.backgroundMediaSessionUnavailable);
+}
+
+/// 后台媒体会话初始化失败；应用仍可保留健康的前台播放。
+final class BackgroundMediaSessionInitializationFailed
+    extends BackgroundMediaFailure {
+  /// 创建后台媒体会话初始化失败。
+  BackgroundMediaSessionInitializationFailed({
+    super.platform = 'unknown',
+    super.operation = 'initialize',
+    super.userMessage = '后台媒体会话初始化失败，已保留前台播放',
+    super.diagnosticMetadata,
+    super.cause,
+    super.stackTrace,
+    super.retryable = true,
+  }) : super(
+         code:
+             ApplicationFailureCode.backgroundMediaSessionInitializationFailed,
+       );
+}
+
+/// 一次系统媒体命令执行失败；失败只影响该命令，不应污染健康轨道。
+final class BackgroundMediaCommandFailed extends BackgroundMediaFailure {
+  /// 创建后台媒体命令失败。
+  BackgroundMediaCommandFailed({
+    super.platform = 'unknown',
+    String? operation,
+    String? command,
+    super.userMessage = '系统媒体命令执行失败',
+    super.diagnosticMetadata,
+    super.cause,
+    super.stackTrace,
+    super.retryable,
+  }) : command = command ?? operation ?? 'unknown',
+       super(
+         code: ApplicationFailureCode.backgroundMediaCommandFailed,
+         operation: operation ?? command ?? 'unknown',
+       );
+
+  /// 失败的系统媒体命令；与 operation 保持兼容的语义别名。
+  final String command;
+}
+
 /// 表示未被更具体失败类型覆盖的边界异常。
 final class UnexpectedApplicationFailure extends ApplicationFailure {
   /// 创建带原始异常诊断的通用失败。
@@ -186,4 +270,44 @@ final class ResourceDisposedFailure extends ApplicationFailure {
     super.cause,
     super.stackTrace,
   }) : super(code: ApplicationFailureCode.resourceDisposed);
+}
+
+Map<String, String> _safeBackgroundMediaDiagnostics({
+  required String platform,
+  required String operation,
+  required Map<String, String> additional,
+}) {
+  final safe = <String, String>{
+    'platform': _safeDiagnosticValue(platform),
+    'operation': _safeDiagnosticValue(operation),
+  };
+  for (final entry in additional.entries) {
+    final key = entry.key.trim();
+    if (key.isEmpty || _looksSensitiveBackgroundMediaKey(key)) {
+      continue;
+    }
+    final value = _safeDiagnosticValue(entry.value);
+    if (value.isNotEmpty && !_looksLikePath(value)) {
+      safe[key] = value;
+    }
+  }
+  return safe;
+}
+
+String _safeDiagnosticValue(String value) => value.trim();
+
+bool _looksSensitiveBackgroundMediaKey(String key) {
+  final normalized = key.toLowerCase();
+  return normalized.contains('path') ||
+      normalized.contains('locator') ||
+      normalized.contains('file') ||
+      normalized.contains('uri') ||
+      normalized.contains('url');
+}
+
+bool _looksLikePath(String value) {
+  return value.startsWith('/') ||
+      value.startsWith('\\') ||
+      RegExp(r'^[A-Za-z]:[\\/]').hasMatch(value) ||
+      value.contains('://');
 }

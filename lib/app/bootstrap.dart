@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:layered_audio/core/errors/application_failure.dart';
 import 'package:layered_audio/core/ids/validated_ids.dart';
 import 'package:layered_audio/app/media_importer.dart';
@@ -11,6 +12,9 @@ import 'package:layered_audio/features/media_library/infrastructure/persistence/
 import 'package:layered_audio/features/media_library/infrastructure/persistence/project_store.dart';
 import 'package:layered_audio/features/media_library/infrastructure/persistence/checkpoint_coordinator.dart';
 import 'package:layered_audio/core/lifecycle/clock.dart';
+import 'package:layered_audio/features/background_media/application/background_media_coordinator.dart';
+import 'package:layered_audio/features/background_media/domain/system_media_session.dart';
+import 'package:layered_audio/features/background_media/infrastructure/audio_service_system_media_session.dart';
 import 'package:layered_audio/features/mix_session/application/mix_session_controller.dart';
 import 'package:layered_audio/features/mix_session/application/track_controller.dart';
 import 'package:layered_audio/features/mix_session/infrastructure/audio_policy.dart';
@@ -31,6 +35,7 @@ final class AppBootstrap {
     ProjectStore? projectStore,
     this.capabilities = PlatformCapabilities.native,
     this.audioSessionCoordinator,
+    this.systemMediaSession,
     this.mediaImporterFactory,
     this.platform,
     this.defaultProjectTitle = '叠声',
@@ -39,15 +44,27 @@ final class AppBootstrap {
   /// 创建面向各平台的默认应用依赖；Web 只声明实验性当前会话能力。
   factory AppBootstrap.platformDefault() {
     final web = kIsWeb;
+    final target = defaultTargetPlatform;
+    final platformName = web ? 'web' : target.name;
+    final isMobile =
+        !web &&
+        (target == TargetPlatform.iOS || target == TargetPlatform.android);
     initializeJustAudioBackend();
     return AppBootstrap(
       database: createDefaultDatabase(),
       capabilities: web
           ? PlatformCapabilities.webExperimental
-          : PlatformCapabilities.native,
+          : target == TargetPlatform.iOS
+          ? PlatformCapabilities.iosImplementedButUnverified
+          : target == TargetPlatform.android
+          ? PlatformCapabilities.androidImplementedButUnverified
+          : PlatformCapabilities.desktopForegroundOnly,
       audioSessionCoordinator: web ? null : AudioSessionCoordinator(),
+      systemMediaSession: isMobile
+          ? AudioServiceSystemMediaSession(platform: platformName)
+          : null,
       mediaImporterFactory: createDefaultMediaImporter,
-      platform: web ? 'web' : defaultTargetPlatform.name,
+      platform: platformName,
     );
   }
 
@@ -56,6 +73,7 @@ final class AppBootstrap {
   final TrackPlayerFactory playerFactory;
   final PlatformCapabilities capabilities;
   final AudioSessionCoordinator? audioSessionCoordinator;
+  final SystemMediaSession? systemMediaSession;
   final Future<AppMediaImporter?> Function(ProjectStore store)?
   mediaImporterFactory;
   final String? platform;
@@ -76,11 +94,38 @@ final class AppBootstrap {
       persistMasterVolume: (volume) =>
           projectStore.setMasterVolume(stored.project.id, volume),
     );
+    var effectiveCapabilities = capabilities;
+    BackgroundMediaSessionInitializationFailed? backgroundMediaFailure;
+    final mediaSession = systemMediaSession;
+    if (mediaSession != null) {
+      try {
+        await mediaSession.initialize();
+      } catch (error, stackTrace) {
+        backgroundMediaFailure =
+            error is BackgroundMediaSessionInitializationFailed
+            ? error
+            : BackgroundMediaFailureMapper.initialization(
+                error: error,
+                stackTrace: stackTrace,
+                platform: platform ?? defaultTargetPlatform.name,
+              );
+        effectiveCapabilities = capabilities.copyWith(
+          backgroundPlaybackAvailability:
+              BackgroundPlaybackAvailability.unavailable,
+          systemMediaControlAvailability:
+              SystemMediaControlAvailability.unavailable,
+          backgroundPlaybackFidelity:
+              BackgroundMediaCapabilityFidelity.unsupported,
+          systemMediaControlFidelity:
+              BackgroundMediaCapabilityFidelity.unsupported,
+        );
+      }
+    }
     final session = MixSessionController(
       project: stored.project,
       tracks: stored.tracks,
       playerFactory: playerFactory,
-      capabilities: capabilities,
+      capabilities: effectiveCapabilities,
       onMasterVolumeChanged: (volume) {
         checkpoint.recordMasterVolume(volume);
         checkpoint.scheduleControlFlush();
@@ -114,6 +159,7 @@ final class AppBootstrap {
         }),
       );
     });
+    BackgroundMediaCoordinator? backgroundMediaCoordinator;
     try {
       final mediaImporter = await mediaImporterFactory?.call(projectStore);
       for (final track in stored.tracks) {
@@ -158,6 +204,39 @@ final class AppBootstrap {
           },
         );
       }
+      if (mediaSession != null && backgroundMediaFailure == null) {
+        backgroundMediaCoordinator = BackgroundMediaCoordinator(
+          mediaSession: mediaSession,
+        );
+        try {
+          await backgroundMediaCoordinator.bindProject(
+            project: stored.project,
+            session: session,
+          );
+        } catch (error, stackTrace) {
+          backgroundMediaFailure =
+              error is BackgroundMediaSessionInitializationFailed
+              ? error
+              : BackgroundMediaFailureMapper.initialization(
+                  error: error,
+                  stackTrace: stackTrace,
+                  platform: platform ?? defaultTargetPlatform.name,
+                  operation: 'bind',
+                );
+          await backgroundMediaCoordinator.shutdown();
+          backgroundMediaCoordinator = null;
+          effectiveCapabilities = effectiveCapabilities.copyWith(
+            backgroundPlaybackAvailability:
+                BackgroundPlaybackAvailability.unavailable,
+            systemMediaControlAvailability:
+                SystemMediaControlAvailability.unavailable,
+            backgroundPlaybackFidelity:
+                BackgroundMediaCapabilityFidelity.unsupported,
+            systemMediaControlFidelity:
+                BackgroundMediaCapabilityFidelity.unsupported,
+          );
+        }
+      }
       return BootstrappedProject(
         database: database,
         projectStore: projectStore,
@@ -171,6 +250,9 @@ final class AppBootstrap {
         trackSubscriptions: trackSubscriptions,
         previousStates: previousStates,
         periodicTimer: periodicTimer,
+        systemMediaSession: mediaSession,
+        backgroundMediaCoordinator: backgroundMediaCoordinator,
+        backgroundMediaFailure: backgroundMediaFailure,
       );
     } catch (_) {
       periodicTimer.cancel();
@@ -178,6 +260,10 @@ final class AppBootstrap {
         await subscription.cancel();
       }
       await checkpoint.dispose();
+      await backgroundMediaCoordinator?.shutdown();
+      if (backgroundMediaCoordinator == null) {
+        await mediaSession?.dispose();
+      }
       await session.dispose();
       rethrow;
     }
@@ -208,6 +294,9 @@ final class BootstrappedProject {
     required this.trackSubscriptions,
     required this.previousStates,
     required this.periodicTimer,
+    required this.systemMediaSession,
+    required this.backgroundMediaCoordinator,
+    required this.backgroundMediaFailure,
   }) : _project = project,
        _tracks = List<ProjectTrack>.unmodifiable(tracks),
        _assets = Map<MediaAssetId, MediaAsset>.unmodifiable(assets);
@@ -222,10 +311,14 @@ final class BootstrappedProject {
   trackSubscriptions;
   final Map<ProjectTrackId, TrackControllerState> previousStates;
   final Timer periodicTimer;
+  final SystemMediaSession? systemMediaSession;
+  final BackgroundMediaCoordinator? backgroundMediaCoordinator;
+  final BackgroundMediaSessionInitializationFailed? backgroundMediaFailure;
   Map<MediaAssetId, MediaAsset> _assets;
   MixProject _project;
   List<ProjectTrack> _tracks;
   bool _disposed = false;
+  bool _interactiveForeground = true;
 
   MixProject get project => _project;
 
@@ -345,6 +438,29 @@ final class BootstrappedProject {
     return _tracks;
   }
 
+  /// Entering a non-interactive lifecycle state only checkpoints the latest
+  /// sampled positions. It never pauses eligible players or disposes the
+  /// runtime, so mobile background playback remains owned by this object.
+  Future<void> handleLifecycleState(AppLifecycleState state) async {
+    if (_disposed) {
+      return;
+    }
+    if (state == AppLifecycleState.resumed) {
+      _interactiveForeground = true;
+      return;
+    }
+    if (!_interactiveForeground) {
+      return;
+    }
+    _interactiveForeground = false;
+    try {
+      await checkpoint.onSemanticEvent();
+    } catch (_) {
+      // Keep the dirty checkpoint batch for the existing periodic retry; a
+      // lifecycle persistence failure must not stop background audio.
+    }
+  }
+
   /// 关闭系统音频监听和当前项目所有播放器，调用可重复执行。
   Future<void> dispose() async {
     if (_disposed) {
@@ -361,6 +477,10 @@ final class BootstrappedProject {
       await checkpoint.onSemanticEvent();
     } catch (_) {
       // 最终 checkpoint 失败不能阻止后续播放器和订阅释放。
+    }
+    await backgroundMediaCoordinator?.shutdown();
+    if (backgroundMediaCoordinator == null) {
+      await systemMediaSession?.dispose();
     }
     for (final subscription in trackSubscriptions.values) {
       await subscription.cancel();

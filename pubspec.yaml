@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   audio_session: 0.2.4
+  audio_service: 0.18.19
   drift: 2.28.0
   drift_flutter: 0.2.7
   file_selector: 1.1.0

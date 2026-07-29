@@ -35,8 +35,21 @@ final class AudioSessionCoordinator {
     _eventHandler = eventHandler;
     final mapping = _policyAdapter.map(policy, platform: platform);
     final session = await AudioSession.instance;
-    // music 配置不设置 pauseWhenDucked；应用仍以不主动 duck 其他应用为默认政策。
-    await session.configure(const AudioSessionConfiguration.music());
+    // Keep one application-owned interruption listener. Individual just_audio
+    // players are created with handleInterruptions=false so they cannot race
+    // the aggregate resume plans.
+    //
+    // The iOS category option is explicit because AudioSessionConfiguration.music
+    // alone selects playback but does not request mixWithOthers. Android keeps
+    // the music attributes and gain policy without pauseWhenDucked, which is
+    // the closest supported non-ducking configuration for this backend.
+    await session.configure(
+      AudioSessionConfiguration.music().copyWith(
+        avAudioSessionCategoryOptions:
+            AVAudioSessionCategoryOptions.mixWithOthers,
+        androidWillPauseWhenDucked: false,
+      ),
+    );
     _subscriptions.add(
       session.interruptionEventStream.listen(_handleInterruption),
     );

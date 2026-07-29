@@ -12,7 +12,7 @@ import 'package:layered_audio/features/mix_session/domain/value_objects.dart';
 /// 将 just_audio 的单播放器实例映射为插件中立的 TrackPlayer 快照。
 final class JustAudioTrackPlayer implements TrackPlayer {
   JustAudioTrackPlayer({required this.trackId, AudioPlayer? player})
-    : _player = player ?? AudioPlayer(),
+    : _player = player ?? AudioPlayer(handleInterruptions: false),
       _snapshot = TrackPlaybackSnapshot.idle(trackId) {
     _playerStateSubscription = _player.playerStateStream.listen(
       _handlePlayerState,

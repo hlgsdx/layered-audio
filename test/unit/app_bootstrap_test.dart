@@ -1,12 +1,16 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
 import 'package:layered_audio/app/bootstrap.dart';
+import 'package:layered_audio/core/errors/application_failure.dart';
 import 'package:layered_audio/core/ids/validated_ids.dart';
+import 'package:layered_audio/features/background_media/infrastructure/fakes/fake_system_media_session.dart';
 import 'package:layered_audio/features/media_library/domain/media_models.dart';
 import 'package:layered_audio/features/media_library/infrastructure/persistence/app_database.dart'
     as db;
 import 'package:layered_audio/features/media_library/infrastructure/persistence/project_store.dart';
 import 'package:layered_audio/features/mix_session/domain/player_contracts.dart';
+import 'package:layered_audio/features/mix_session/domain/session_state.dart';
 import 'package:layered_audio/features/mix_session/domain/value_objects.dart';
 import 'package:layered_audio/features/mix_session/infrastructure/fakes/fake_track_player.dart';
 
@@ -85,4 +89,73 @@ void main() {
     expect(reopened.tracks.single.volume, Volume(0.6));
     await bootstrap.dispose();
   });
+
+  test(
+    'background media initialization failure keeps foreground playback',
+    () async {
+      final database = db.AppDatabase(NativeDatabase.memory());
+      final failure = BackgroundMediaSessionInitializationFailed(
+        platform: 'ios',
+        operation: 'initialize',
+      );
+      final media = FakeSystemMediaSession(
+        failurePlan: FakeSystemMediaSessionFailurePlan(
+          failures: <FakeSystemMediaSessionOperation, ApplicationFailure>{
+            FakeSystemMediaSessionOperation.initialize: failure,
+          },
+        ),
+      );
+      final bootstrap = AppBootstrap(
+        database: database,
+        playerFactory: FakeTrackPlayerFactory(),
+        audioSessionCoordinator: null,
+        systemMediaSession: media,
+        capabilities: PlatformCapabilities.iosImplementedButUnverified,
+        platform: 'ios',
+      );
+
+      final runtime = await bootstrap.initialize();
+
+      expect(runtime.backgroundMediaCoordinator, isNull);
+      expect(runtime.backgroundMediaFailure, same(failure));
+      expect(
+        runtime.session.state.capabilities.backgroundPlaybackAvailability,
+        BackgroundPlaybackAvailability.unavailable,
+      );
+      expect(runtime.session.state.playingCount, 0);
+
+      await runtime.dispose();
+      await bootstrap.dispose();
+      expect(media.disposeCount, 1);
+    },
+  );
+
+  test(
+    'successful background binding outlives lifecycle foreground changes',
+    () async {
+      final database = db.AppDatabase(NativeDatabase.memory());
+      final media = FakeSystemMediaSession();
+      final bootstrap = AppBootstrap(
+        database: database,
+        playerFactory: FakeTrackPlayerFactory(),
+        audioSessionCoordinator: null,
+        systemMediaSession: media,
+        capabilities: PlatformCapabilities.iosImplementedButUnverified,
+        platform: 'ios',
+      );
+
+      final runtime = await bootstrap.initialize();
+      expect(runtime.backgroundMediaCoordinator, isNotNull);
+      expect(media.bindingGenerations, [1]);
+
+      await runtime.handleLifecycleState(AppLifecycleState.inactive);
+      await runtime.handleLifecycleState(AppLifecycleState.resumed);
+      expect(runtime.session.state.playingCount, 0);
+      expect(media.isDisposed, isFalse);
+
+      await runtime.dispose();
+      await bootstrap.dispose();
+      expect(media.disposeCount, 1);
+    },
+  );
 }

@@ -36,9 +36,31 @@ final class _RuntimeHost extends StatefulWidget {
   State<_RuntimeHost> createState() => _RuntimeHostState();
 }
 
-final class _RuntimeHostState extends State<_RuntimeHost> {
+final class _RuntimeHostState extends State<_RuntimeHost>
+    with WidgetsBindingObserver {
   late final Future<BootstrappedProject> _runtime = widget.bootstrap
       .initialize();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    unawaited(_forwardLifecycleState(state));
+  }
+
+  Future<void> _forwardLifecycleState(AppLifecycleState state) async {
+    try {
+      final runtime = await _runtime;
+      await runtime.handleLifecycleState(state);
+    } catch (_) {
+      // Initialization errors are rendered by FutureBuilder; a lifecycle
+      // callback must not create a second error path during teardown.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +83,7 @@ final class _RuntimeHostState extends State<_RuntimeHost> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_disposeRuntime());
     super.dispose();
   }
