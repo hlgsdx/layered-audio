@@ -60,7 +60,8 @@ void main() {
       ),
     );
 
-    expect(find.text('当前项目 · 1 条轨道'), findsOneWidget);
+    expect(find.text('叠声'), findsOneWidget);
+    expect(find.text('1 条轨道'), findsOneWidget);
     expect(find.text('Web 实验模式：本地播放仅限当前会话，不保证重启后恢复。'), findsOneWidget);
     final importButton = tester.widget<ButtonStyleButton>(
       find.ancestor(
@@ -71,7 +72,7 @@ void main() {
       ),
     );
     expect(importButton.onPressed, isNotNull);
-    expect(find.byType(Card), findsOneWidget);
+    expect(find.byType(Card), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(
