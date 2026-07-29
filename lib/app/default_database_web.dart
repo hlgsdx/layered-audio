@@ -9,7 +9,7 @@ db.AppDatabase createDefaultDatabase() {
       name: 'layered_audio',
       web: DriftWebOptions(
         sqlite3Wasm: Uri.parse('sqlite3.wasm'),
-        driftWorker: Uri.parse('drift_worker.js'),
+        driftWorker: Uri.parse('drift_worker.dart.js'),
       ),
     ),
   );

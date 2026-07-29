@@ -46,7 +46,7 @@ final class AppBootstrap {
           ? PlatformCapabilities.webExperimental
           : PlatformCapabilities.native,
       audioSessionCoordinator: web ? null : AudioSessionCoordinator(),
-      mediaImporterFactory: web ? null : createDefaultMediaImporter,
+      mediaImporterFactory: createDefaultMediaImporter,
       platform: web ? 'web' : defaultTargetPlatform.name,
     );
   }
@@ -253,7 +253,7 @@ final class BootstrappedProject {
       cancellationToken: cancellationToken,
       onProgress: onProgress,
     );
-    if (result.hasSuccess) {
+    if (result.hasSuccess && session.state.capabilities.durableManagedImport) {
       final refreshed = await projectStore.openProject(_project.id);
       final existingIds = _tracks.map((track) => track.id).toSet();
       for (final track in refreshed.tracks.where(
@@ -287,6 +287,22 @@ final class BootstrappedProject {
       _project = refreshed.project;
       _tracks = refreshed.tracks;
       _assets = refreshed.assets;
+    } else if (result.hasSuccess) {
+      for (final item in result.items.where((item) => item.succeeded)) {
+        final track = item.track!;
+        final asset = item.asset!;
+        await session.addTrack(track);
+        await session.loadTrack(
+          track.id,
+          PlayableSource(locator: asset.managedLocator, mediaAssetId: asset.id),
+        );
+        _tracks = List<ProjectTrack>.unmodifiable(<ProjectTrack>[
+          ..._tracks,
+          track,
+        ]);
+        _assets = <MediaAssetId, MediaAsset>{..._assets, asset.id: asset};
+      }
+      _project = _copyProject(trackIds: _tracks.map((track) => track.id));
     }
     return result;
   }
@@ -302,7 +318,9 @@ final class BootstrappedProject {
   Future<void> removeTrack(ProjectTrackId trackId) async {
     await trackSubscriptions.remove(trackId)?.cancel();
     await session.removeTrack(trackId);
-    await projectStore.removeTrack(trackId);
+    if (session.state.capabilities.durableManagedImport) {
+      await projectStore.removeTrack(trackId);
+    }
     _tracks = List<ProjectTrack>.unmodifiable(
       _tracks.where((track) => track.id != trackId),
     );
@@ -314,10 +332,12 @@ final class BootstrappedProject {
     Iterable<ProjectTrack> orderedTracks,
   ) async {
     final ordered = orderedTracks.toList(growable: false);
-    await projectStore.reorderTracks(
-      _project.id,
-      ordered.map((track) => track.id).toList(growable: false),
-    );
+    if (session.state.capabilities.durableManagedImport) {
+      await projectStore.reorderTracks(
+        _project.id,
+        ordered.map((track) => track.id).toList(growable: false),
+      );
+    }
     _tracks = List<ProjectTrack>.unmodifiable(
       ordered.indexed.map((entry) => _copyTrack(entry.$2, order: entry.$1)),
     );

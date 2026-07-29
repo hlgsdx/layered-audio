@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:layered_audio/core/ids/validated_ids.dart';
-import 'package:layered_audio/app/default_media_import_stub.dart' as web_import;
+import 'package:layered_audio/app/default_media_import_web.dart' as web_import;
 import 'package:layered_audio/features/media_library/domain/media_models.dart';
 import 'package:layered_audio/features/mix_session/application/mix_session_controller.dart';
 import 'package:layered_audio/features/mix_session/domain/session_state.dart';
@@ -19,11 +19,11 @@ void main() {
     expect(capabilities.restartRecovery, isFalse);
   });
 
-  test('Web stub 明确关闭持久化托管媒体导入', () {
+  test('Web 导入器明确关闭持久化托管媒体导入', () {
     expect(web_import.webManagedMediaImportSupported, isFalse);
   });
 
-  testWidgets('Web 页面保留基础 UI 并禁用不可用的持久化导入', (tester) async {
+  testWidgets('Web 页面启用当前会话导入并明确实验性限制', (tester) async {
     final track = ProjectTrack(
       id: ProjectTrackId.parse('track-web-capability'),
       projectId: ProjectId.parse('project-web-capability'),
@@ -55,6 +55,7 @@ void main() {
           project: project,
           tracks: <ProjectTrack>[track],
           capabilities: PlatformCapabilities.webExperimental,
+          onImport: () async {},
         ),
       ),
     );
@@ -69,7 +70,7 @@ void main() {
         ),
       ),
     );
-    expect(importButton.onPressed, isNull);
+    expect(importButton.onPressed, isNotNull);
     expect(find.byType(Card), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

@@ -164,7 +164,9 @@ final class _CurrentProjectRuntimeViewState
           });
         }
       },
-      onCleanupUnusedMedia: widget.runtime.mediaImporter == null
+      onCleanupUnusedMedia:
+          widget.runtime.mediaImporter == null ||
+              !widget.runtime.session.state.capabilities.durableManagedImport
           ? null
           : () => _showUnusedMediaCleanup(context),
     );

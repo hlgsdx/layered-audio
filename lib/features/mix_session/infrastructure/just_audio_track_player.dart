@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 import 'package:layered_audio/core/errors/application_failure.dart';
@@ -83,10 +84,16 @@ final class JustAudioTrackPlayer implements TrackPlayer {
         .toLowerCase();
     _emitCurrent();
     try {
-      final duration = await _player.setFilePath(
-        source.locator,
-        initialPosition: initialPosition,
-      );
+      // Web 只能加载浏览器对象 URL，原生平台继续加载应用托管文件路径。
+      final duration = kIsWeb
+          ? await _player.setAudioSource(
+              AudioSource.uri(Uri.parse(source.locator)),
+              initialPosition: initialPosition,
+            )
+          : await _player.setFilePath(
+              source.locator,
+              initialPosition: initialPosition,
+            );
       _duration = duration;
       _position = _clampPosition(initialPosition);
       _loaded = true;
