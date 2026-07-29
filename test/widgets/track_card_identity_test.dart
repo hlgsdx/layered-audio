@@ -118,6 +118,34 @@ void main() {
     await tester.pump();
     expect(invoked, <String>['diagnostics']);
   });
+
+  testWidgets('reports stable card-region rebuild names only when supplied', (
+    tester,
+  ) async {
+    final regions = <String>[];
+    await tester.pumpWidget(
+      _app(
+        TrackCard(
+          trackId: 'track-region',
+          order: 0,
+          originalFilename: 'track.wav',
+          visualState: TrackCardVisualState.normal,
+          filename: const Text('track.wav'),
+          onBuildRegion: regions.add,
+        ),
+      ),
+    );
+
+    expect(
+      regions,
+      containsAll(<String>[
+        'card:track-region',
+        'header:track-region',
+        'badge:track-region',
+        'more:track-region',
+      ]),
+    );
+  });
 }
 
 Widget _app(Widget child) {

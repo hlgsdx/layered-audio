@@ -317,7 +317,7 @@ void main() {
           phase: TrackPlaybackPhase.loading,
         ),
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('加载中'), findsOneWidget);
 
       setup.player.emit(
@@ -328,7 +328,7 @@ void main() {
           duration: const Duration(minutes: 1),
         ),
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('缓冲中'), findsOneWidget);
 
       setup.player.emit(
@@ -338,7 +338,7 @@ void main() {
           failure: AudioFileMissing(),
         ),
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('找不到应用管理的音频文件'), findsOneWidget);
       expect(find.text('重试'), findsOneWidget);
 
@@ -349,11 +349,168 @@ void main() {
           duration: const Duration(minutes: 1),
         ),
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('就绪'), findsNothing);
       await _dispose(tester, setup.session);
     },
   );
+
+  testWidgets(
+    'samples each region and isolates sibling/effective-volume ticks',
+    (tester) async {
+      final setup = _TwoTrackSetup.withDuration(const Duration(minutes: 1));
+      for (final track in <ProjectTrack>[setup.first, setup.second]) {
+        await setup.session.loadTrack(track.id, _source(track));
+      }
+      final builds = <String, int>{};
+      void onBuildRegion(String region) {
+        builds.update(region, (count) => count + 1, ifAbsent: () => 1);
+      }
+
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: <Widget>[
+              TrackProgressControl(
+                session: setup.session,
+                trackId: setup.first.id,
+                onBuildRegion: onBuildRegion,
+              ),
+              TrackProgressControl(
+                session: setup.session,
+                trackId: setup.second.id,
+                onBuildRegion: onBuildRegion,
+              ),
+              TrackTransportControls(
+                session: setup.session,
+                trackId: setup.first.id,
+                onBuildRegion: onBuildRegion,
+              ),
+              TrackTransportControls(
+                session: setup.session,
+                trackId: setup.second.id,
+                onBuildRegion: onBuildRegion,
+              ),
+              TrackVolumeControl(
+                session: setup.session,
+                trackId: setup.first.id,
+                onBuildRegion: onBuildRegion,
+              ),
+              TrackVolumeControl(
+                session: setup.session,
+                trackId: setup.second.id,
+                onBuildRegion: onBuildRegion,
+              ),
+            ],
+          ),
+        ),
+      );
+      final before = Map<String, int>.of(builds);
+
+      setup.firstPlayer.emit(
+        TrackPlaybackSnapshot(
+          trackId: setup.first.id,
+          phase: TrackPlaybackPhase.ready,
+          position: const Duration(seconds: 4),
+          duration: const Duration(minutes: 1),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(
+        builds['progress:track-1'],
+        greaterThan(before['progress:track-1']!),
+      );
+      expect(builds['progress:track-2'], before['progress:track-2']);
+      expect(builds['transport:track-1'], before['transport:track-1']);
+      expect(builds['volume:track-1'], before['volume:track-1']);
+      expect(builds['transport:track-2'], before['transport:track-2']);
+      expect(builds['volume:track-2'], before['volume:track-2']);
+
+      final afterPosition = Map<String, int>.of(builds);
+      final masterUpdate = setup.session.setMasterVolume(Volume(0.5));
+      await tester.pump(const Duration(milliseconds: 250));
+      await masterUpdate;
+      expect(builds, afterPosition);
+
+      final volumeUpdate = setup.session.setTrackVolume(
+        setup.first.id,
+        Volume(0.4),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      await volumeUpdate;
+      expect(
+        builds['volume:track-1'],
+        greaterThan(afterPosition['volume:track-1']!),
+      );
+      expect(builds['volume:track-2'], afterPosition['volume:track-2']);
+      expect(builds['progress:track-1'], afterPosition['progress:track-1']);
+      expect(builds['transport:track-1'], afterPosition['transport:track-1']);
+      await _dispose(tester, setup.session);
+    },
+  );
+
+  testWidgets('cancels sampled callbacks when a control is removed', (
+    tester,
+  ) async {
+    final setup = _Setup.withDuration(const Duration(minutes: 1));
+    await setup.session.loadTrack(setup.track.id, _source(setup.track));
+    var builds = 0;
+    await tester.pumpWidget(
+      _app(
+        TrackProgressControl(
+          session: setup.session,
+          trackId: setup.track.id,
+          onBuildRegion: (_) => builds++,
+        ),
+      ),
+    );
+    final beforeDispose = builds;
+    await tester.pumpWidget(const SizedBox.shrink());
+    setup.player.emit(
+      TrackPlaybackSnapshot(
+        trackId: setup.track.id,
+        phase: TrackPlaybackPhase.ready,
+        position: const Duration(seconds: 10),
+        duration: const Duration(minutes: 1),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(builds, beforeDispose);
+    await _dispose(tester, setup.session);
+  });
+
+  testWidgets('accepts the configurable cadence range and rejects outliers', (
+    tester,
+  ) async {
+    final setup = _Setup.withDuration(const Duration(minutes: 1));
+    expect(
+      () => TrackProgressControl(
+        session: setup.session,
+        trackId: setup.track.id,
+        samplePeriod: const Duration(milliseconds: 199),
+      ),
+      throwsAssertionError,
+    );
+    expect(
+      () => TrackTransportControls(
+        session: setup.session,
+        trackId: setup.track.id,
+        samplePeriod: const Duration(milliseconds: 501),
+      ),
+      throwsAssertionError,
+    );
+    await tester.pumpWidget(
+      _app(
+        TrackVolumeControl(
+          session: setup.session,
+          trackId: setup.track.id,
+          samplePeriod: const Duration(milliseconds: 200),
+        ),
+      ),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _dispose(tester, setup.session);
+  });
 }
 
 Widget _app(Widget child) => MaterialApp(

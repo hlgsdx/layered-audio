@@ -66,12 +66,12 @@
 
 ## 8. Rebuild boundaries, lifecycle, and accessibility
 
-- [ ] 8.1 Add per-track sampled Presentation bindings at a configurable `200–500 ms` cadence (baseline `250 ms`) with region-level equality/select behavior for progress, transport, volume, badge, and filename activation; use no code generation.
-- [ ] 8.2 Ensure `PlayerHeader` ignores progress and never shares project-title state with filename animation, playing-count changes rebuild only status/dock regions, position changes rebuild only the matching progress region, filename animation repaints only its own clipped region, and master-volume presentation updates do not rebuild every card.
-- [ ] 8.3 Add rebuild-count instrumentation and tests for one-track position updates, master-volume updates, active filename ticks, sibling isolation, and removal/disposal of every presentation subscription and animation resource.
-- [ ] 8.4 Add semantic labels and current values for menu, conditional settings, import, full truncated project title, per-track play/pause/replay, back/forward 10 seconds, track mute/volume, aggregate play/pause, master mute/volume, retry/error, and more actions; prove absent settings has no Semantics node.
-- [ ] 8.5 Add focus/keyboard, approximately `44 × 44` logical-pixel touch-target, non-color error, Reduce Motion, and text-scaling tests on representative mobile and desktop configurations.
-- [ ] 8.6 Run `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, the affected rebuild/accessibility tests, `flutter test`, and `openspec validate --all --strict --no-interactive`; record actual results.
+- [x] 8.1 Add per-track sampled Presentation bindings at a configurable `200–500 ms` cadence (baseline `250 ms`) with region-level equality/select behavior for progress, transport, volume, badge, and filename activation; use no code generation.
+- [x] 8.2 Ensure `PlayerHeader` ignores progress and never shares project-title state with filename animation, playing-count changes rebuild only status/dock regions, position changes rebuild only the matching progress region, filename animation repaints only its own clipped region, and master-volume presentation updates do not rebuild every card.
+- [x] 8.3 Add rebuild-count instrumentation and tests for one-track position updates, master-volume updates, active filename ticks, sibling isolation, and removal/disposal of every presentation subscription and animation resource.
+- [x] 8.4 Add semantic labels and current values for menu, conditional settings, import, full truncated project title, per-track play/pause/replay, back/forward 10 seconds, track mute/volume, aggregate play/pause, master mute/volume, retry/error, and more actions; prove absent settings has no Semantics node.
+- [x] 8.5 Add focus/keyboard, approximately `44 × 44` logical-pixel touch-target, non-color error, Reduce Motion, and text-scaling tests on representative mobile and desktop configurations.
+- [x] 8.6 Run `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, the affected rebuild/accessibility tests, `flutter test`, and `openspec validate --all --strict --no-interactive`; record actual results.
 
 ## 9. Cross-platform structure and golden coverage
 

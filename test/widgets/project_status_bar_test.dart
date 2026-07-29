@@ -20,6 +20,35 @@ void main() {
     },
   );
 
+  testWidgets('exposes count, import, and status-region semantics', (
+    tester,
+  ) async {
+    final regions = <String>[];
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(
+        ProjectStatusBar(
+          trackCount: 4,
+          playingCount: 2,
+          onImport: _noopAsync,
+          onBuildRegion: regions.add,
+        ),
+      ),
+    );
+
+    final trackCount = tester.getSemantics(find.text('4 条轨道'));
+    expect(trackCount.value, '4');
+    final playingCount = tester.getSemantics(find.text('2 正在播放'));
+    expect(playingCount.value, '2');
+
+    final import = tester.getSemantics(find.bySemanticsLabel('导入音频'));
+    expect(import.flagsCollection.isButton, isTrue);
+    expect(import.flagsCollection.isEnabled, isNotNull);
+    expect(import.value, '可用');
+    expect(regions, <String>['status']);
+    semantics.dispose();
+  });
+
   testWidgets('delegates the import action', (tester) async {
     var imports = 0;
     await tester.pumpWidget(
@@ -74,3 +103,5 @@ void main() {
 }
 
 Widget _app(Widget child) => MaterialApp(theme: AppTheme.dark(), home: child);
+
+Future<void> _noopAsync() async {}

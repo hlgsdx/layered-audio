@@ -34,10 +34,38 @@ void main() {
 
     expect(find.byKey(PlayerHeader.settingsButtonKey), findsOneWidget);
     expect(find.bySemanticsLabel('设置'), findsOneWidget);
+    final settingsSemantics = tester.getSemantics(find.bySemanticsLabel('设置'));
+    expect(settingsSemantics.flagsCollection.isButton, isTrue);
+    expect(settingsSemantics.flagsCollection.isEnabled, isNotNull);
     await tester.tap(find.byKey(PlayerHeader.settingsButtonKey));
     expect(settingsCalls, 1);
     semantics.dispose();
   });
+
+  testWidgets(
+    'exposes menu and complete title semantics in the header region',
+    (tester) async {
+      final regions = <String>[];
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _app(
+          PlayerHeader(
+            projectTitle: '深夜耳语',
+            onMenuPressed: _noop,
+            onBuildRegion: regions.add,
+          ),
+        ),
+      );
+
+      final menuSemantics = tester.getSemantics(find.bySemanticsLabel('项目操作'));
+      expect(menuSemantics.flagsCollection.isButton, isTrue);
+      expect(menuSemantics.flagsCollection.isEnabled, isNotNull);
+
+      expect(find.bySemanticsLabel('当前项目：深夜耳语'), findsOneWidget);
+      expect(regions, <String>['header']);
+      semantics.dispose();
+    },
+  );
 
   testWidgets('settings has neither layout content nor semantics when absent', (
     tester,

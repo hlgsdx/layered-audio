@@ -285,6 +285,48 @@ void main() {
     );
   });
 
+  testWidgets('isolates animation ticks to the clipped filename region', (
+    tester,
+  ) async {
+    final coordinator = OverflowFilenameCoordinator();
+    final key = GlobalKey<OverflowFilenameTextState>();
+
+    await tester.pumpWidget(
+      _FilenameHost(
+        width: 180,
+        child: OverflowFilenameText(
+          key: key,
+          filename: 'voice_track_(final)_v2_48kHz_24bit.wav',
+          trackId: _trackId('track-1'),
+          coordinator: coordinator,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    coordinator.activate(_trackId('track-1'));
+    await tester.pump(const Duration(milliseconds: 1000));
+    final buildCountAfterControllerWiring = key.currentState!.debugBuildCount;
+    final boundary = find.descendant(
+      of: find.byType(OverflowFilenameText),
+      matching: find.byType(RepaintBoundary),
+    );
+    expect(boundary, findsOneWidget);
+    expect(
+      find.descendant(of: boundary, matching: find.byType(ClipRect)),
+      findsOneWidget,
+    );
+
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(key.currentState!.debugMotionStarted, isTrue);
+    expect(
+      key.currentState!.debugBuildCount,
+      buildCountAfterControllerWiring,
+      reason: 'animation ticks must not rebuild the filename container',
+    );
+  });
+
   testWidgets('honors Reduce Motion while keeping the full-name path', (
     tester,
   ) async {
@@ -411,6 +453,11 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 2));
+      expect(coordinator.activeId, isNull);
+      coordinator.activate(_trackId('track-3'));
+      coordinator.setListScrolling(true);
+      await tester.pump();
+      expect(coordinator.activeId, _trackId('track-3'));
       expect(tester.takeException(), isNull);
     },
   );

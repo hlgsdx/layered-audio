@@ -5,6 +5,7 @@ import 'package:layered_audio/core/ids/validated_ids.dart';
 import 'package:layered_audio/features/media_library/domain/media_models.dart';
 import 'package:layered_audio/features/mix_session/application/mix_session_controller.dart';
 import 'package:layered_audio/features/mix_session/domain/session_state.dart';
+import 'package:layered_audio/features/mix_session/domain/value_objects.dart';
 import 'package:layered_audio/features/mix_session/infrastructure/fakes/fake_track_player.dart';
 import 'package:layered_audio/features/mix_session/presentation/widgets/master_control_dock.dart';
 
@@ -44,6 +45,70 @@ void main() {
       find.byKey(const ValueKey<String>('master-volume-percentage')),
       findsOneWidget,
     );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(
+      () => session.dispose().timeout(const Duration(seconds: 1)),
+    );
+  });
+
+  testWidgets('exposes aggregate and master-volume state semantics', (
+    tester,
+  ) async {
+    final session = _session(<ProjectTrack>[
+      _track(0),
+      _track(1),
+    ], FakeTrackPlayerFactory());
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_app(MasterControlDock(session: session)));
+
+    final aggregate = tester.getSemantics(find.bySemanticsLabel('播放全部轨道'));
+    expect(aggregate.flagsCollection.isButton, isTrue);
+    expect(aggregate.flagsCollection.isEnabled, isNotNull);
+    expect(find.bySemanticsLabel('播放全部轨道'), findsOneWidget);
+    expect(find.text('待机'), findsOneWidget);
+    expect(find.text('0 / 2'), findsOneWidget);
+
+    expect(find.bySemanticsLabel(RegExp('主音量')), findsAtLeastNWidgets(1));
+    expect(find.text('100%'), findsOneWidget);
+    expect(
+      tester.getSize(
+        find.byKey(const ValueKey<String>('aggregate-play-pause')),
+      ),
+      Size(48, 48),
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(
+      () => session.dispose().timeout(const Duration(seconds: 1)),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('dock rebuild instrumentation ignores track-only changes', (
+    tester,
+  ) async {
+    final track = _track(0);
+    final session = _session(
+      <ProjectTrack>[track],
+      FakeTrackPlayerFactory(),
+      masterVolumeUpdateWindow: Duration.zero,
+    );
+    final regions = <String>[];
+    await tester.pumpWidget(
+      _app(MasterControlDock(session: session, onBuildRegion: regions.add)),
+    );
+    expect(regions, <String>['dock']);
+
+    await session.setTrackVolume(track.id, Volume(0.4));
+    await tester.pump();
+    expect(regions, <String>['dock']);
+
+    await tester.runAsync(() async {
+      await session.setMasterVolume(Volume(0.6));
+    });
+    await tester.pump();
+    expect(regions, <String>['dock', 'dock']);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(
       () => session.dispose().timeout(const Duration(seconds: 1)),
