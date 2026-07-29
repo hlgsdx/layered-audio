@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:layered_audio/core/ids/validated_ids.dart';
 
 /// Page-local ephemeral state for the filename that is allowed to move.
 ///
@@ -9,14 +10,14 @@ import 'package:flutter/material.dart';
 /// ownership and makes the one-active rule explicit at the presentation
 /// boundary.
 final class OverflowFilenameCoordinator extends ChangeNotifier {
-  String? _activeId;
+  ProjectTrackId? _activeId;
   bool _listScrolling = false;
 
-  String? get activeId => _activeId;
+  ProjectTrackId? get activeId => _activeId;
 
   bool get listScrolling => _listScrolling;
 
-  void activate(String id) {
+  void activate(ProjectTrackId id) {
     if (_activeId == id) {
       return;
     }
@@ -59,7 +60,7 @@ final class OverflowFilenameText extends StatefulWidget {
   });
 
   final String filename;
-  final String trackId;
+  final ProjectTrackId trackId;
   final OverflowFilenameCoordinator coordinator;
   final TextStyle? style;
   final ValueChanged<String>? onShowFullName;
@@ -331,25 +332,42 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
     controller.value = _offset.clamp(0.0, _maxOffset).toDouble();
     _motionStarted = true;
     widget.onMotionStarted?.call();
-    final milliseconds = (_maxOffset / _pixelsPerSecond * 1000).ceil();
-    unawaited(
-      controller
-          .animateTo(
-            _maxOffset,
-            duration: Duration(milliseconds: milliseconds),
-            curve: Curves.linear,
-          )
-          .then((_) {
-            if (!mounted || _animationController != controller) {
-              return;
-            }
-            if (_offset >= _maxOffset - 0.5) {
-              _offset = _maxOffset;
-              _motionFinished = true;
-              setState(() {});
-            }
-          }),
-    );
+    unawaited(_animateToEnd(controller));
+  }
+
+  Future<void> _animateToEnd(AnimationController controller) async {
+    // The duration is calculated from the remaining distance. This keeps the
+    // apparent speed at roughly 32 px/s after a scrolling pause as well as on
+    // the initial run.
+    final remainingOffset = (_maxOffset - _offset).clamp(0.0, _maxOffset);
+    final milliseconds = (remainingOffset / _pixelsPerSecond * 1000).ceil();
+    if (milliseconds == 0) {
+      _finishMotion(controller);
+      return;
+    }
+    try {
+      await controller.animateTo(
+        _maxOffset,
+        duration: Duration(milliseconds: milliseconds),
+        curve: Curves.linear,
+      );
+    } on TickerCanceled {
+      // A scroll pause, new active track, or disposal intentionally cancels
+      // this animation. It must not surface as an asynchronous test error.
+      return;
+    }
+    _finishMotion(controller);
+  }
+
+  void _finishMotion(AnimationController controller) {
+    if (!mounted || _animationController != controller) {
+      return;
+    }
+    if (_offset >= _maxOffset - 0.5) {
+      _offset = _maxOffset;
+      _motionFinished = true;
+      setState(() {});
+    }
   }
 
   AnimationController _createAnimationController() {

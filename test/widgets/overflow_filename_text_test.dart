@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:layered_audio/core/ids/validated_ids.dart';
 import 'package:layered_audio/features/mix_session/presentation/widgets/overflow_filename_text.dart';
 
 void main() {
@@ -15,7 +16,7 @@ void main() {
         child: OverflowFilenameText(
           key: key,
           filename: 'track_01_low_pulse.wav',
-          trackId: 'track-1',
+          trackId: _trackId('track-1'),
           coordinator: coordinator,
         ),
       ),
@@ -59,7 +60,7 @@ void main() {
                   child: OverflowFilenameText(
                     key: keys[filename],
                     filename: filename,
-                    trackId: filename,
+                    trackId: _trackId(filename),
                     coordinator: coordinator,
                   ),
                 ),
@@ -95,13 +96,13 @@ void main() {
               _filename(
                 firstKey,
                 'RJ123456_本編_耳かき_右耳_高音質版.wav',
-                'track-1',
+                _trackId('track-1'),
                 coordinator,
               ),
               _filename(
                 secondKey,
                 'voice_track_(final)_v2_48kHz_24bit.wav',
-                'track-2',
+                _trackId('track-2'),
                 coordinator,
               ),
             ],
@@ -110,7 +111,7 @@ void main() {
       );
       await tester.pump();
 
-      coordinator.activate('track-1');
+      coordinator.activate(_trackId('track-1'));
       await tester.pump(const Duration(milliseconds: 999));
       expect(firstKey.currentState!.debugMotionStarted, isFalse);
       expect(secondKey.currentState!.debugMotionStarted, isFalse);
@@ -135,7 +136,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(firstKey.currentState!.debugOffset, closeTo(endOffset, 0.01));
 
-      coordinator.activate('track-2');
+      coordinator.activate(_trackId('track-2'));
       await tester.pump(const Duration(milliseconds: 1000));
       expect(firstKey.currentState!.debugMotionStarted, isFalse);
       expect(secondKey.currentState!.debugMotionStarted, isTrue);
@@ -154,13 +155,13 @@ void main() {
         child: OverflowFilenameText(
           key: key,
           filename: '【バイノーラル】雨音と囁きによる長時間睡眠導入トラック_01.flac',
-          trackId: 'track-1',
+          trackId: _trackId('track-1'),
           coordinator: coordinator,
         ),
       ),
     );
     await tester.pump();
-    coordinator.activate('track-1');
+    coordinator.activate(_trackId('track-1'));
     await tester.pump(const Duration(milliseconds: 1000));
     await tester.pump(const Duration(milliseconds: 200));
     final movingOffset = key.currentState!.debugOffset;
@@ -176,7 +177,11 @@ void main() {
     expect(key.currentState!.debugOffset, closeTo(movingOffset, 0.1));
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pump(const Duration(milliseconds: 250));
-    expect(key.currentState!.debugOffset, greaterThan(movingOffset));
+    expect(
+      key.currentState!.debugOffset - movingOffset,
+      closeTo(8, 1.5),
+      reason: 'resuming after scroll keeps the 32 px/s constant speed',
+    );
   });
 
   testWidgets('honors Reduce Motion while keeping the full-name path', (
@@ -194,7 +199,7 @@ void main() {
           child: OverflowFilenameText(
             key: key,
             filename: 'voice_track_(final)_v2_48kHz_24bit.wav',
-            trackId: 'track-1',
+            trackId: _trackId('track-1'),
             coordinator: coordinator,
             onShowFullName: (filename) => inspected = filename,
           ),
@@ -202,7 +207,7 @@ void main() {
       ),
     );
     await tester.pump();
-    coordinator.activate('track-1');
+    coordinator.activate(_trackId('track-1'));
     await tester.pump(const Duration(seconds: 2));
 
     expect(key.currentState!.debugMotionStarted, isFalse);
@@ -230,7 +235,7 @@ void main() {
           child: OverflowFilenameText(
             key: key,
             filename: filename,
-            trackId: 'track-1',
+            trackId: _trackId('track-1'),
             coordinator: coordinator,
             onMotionStarted: () => motionStarts++,
           ),
@@ -243,7 +248,7 @@ void main() {
     );
     await tester.pump();
     final largeTextWidth = key.currentState!.debugMeasuredWidth;
-    coordinator.activate('track-1');
+    coordinator.activate(_trackId('track-1'));
     await tester.pump(const Duration(milliseconds: 1000));
     expect(motionStarts, 1);
 
@@ -262,12 +267,58 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'cancels pending motion safely when active id changes or disposes',
+    (tester) async {
+      final coordinator = OverflowFilenameCoordinator();
+      final firstKey = GlobalKey<OverflowFilenameTextState>();
+      final secondKey = GlobalKey<OverflowFilenameTextState>();
+
+      await tester.pumpWidget(
+        _FilenameHost(
+          width: 180,
+          child: Column(
+            children: [
+              _filename(
+                firstKey,
+                '【バイノーラル】雨音と囁きによる長時間睡眠導入トラック_01.flac',
+                _trackId('track-1'),
+                coordinator,
+              ),
+              _filename(
+                secondKey,
+                'voice_track_(final)_v2_48kHz_24bit.wav',
+                _trackId('track-2'),
+                coordinator,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+
+      coordinator.activate(_trackId('track-1'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(firstKey.currentState!.debugStartTimerActive, isTrue);
+
+      coordinator.activate(_trackId('track-2'));
+      await tester.pump();
+      expect(firstKey.currentState!.debugStartTimerActive, isFalse);
+      expect(firstKey.currentState!.debugHasTicker, isFalse);
+      expect(secondKey.currentState!.debugStartTimerActive, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Widget _filename(
   GlobalKey<OverflowFilenameTextState> key,
   String filename,
-  String trackId,
+  ProjectTrackId trackId,
   OverflowFilenameCoordinator coordinator,
 ) {
   return SizedBox(
@@ -280,6 +331,8 @@ Widget _filename(
     ),
   );
 }
+
+ProjectTrackId _trackId(String value) => ProjectTrackId.parse(value);
 
 final class _FilenameHost extends StatelessWidget {
   const _FilenameHost({required this.width, required this.child});
