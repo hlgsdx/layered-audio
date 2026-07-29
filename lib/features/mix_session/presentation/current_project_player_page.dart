@@ -177,7 +177,7 @@ final class _CurrentProjectPlayerPageState
         ],
       ),
     );
-    controller.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
     if (title != null && title.trim().isNotEmpty) {
       await widget.onRenameProject?.call(title.trim());
     }
@@ -325,59 +325,54 @@ final class _ReorderableTrackListState extends State<_ReorderableTrackList> {
 
   Widget _buildItem(BuildContext context, int index) {
     final track = _tracks[index];
-    return Row(
+    return Padding(
       key: ValueKey<ProjectTrackId>(track.id),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.small),
-            child: _ProjectTrackCard(
-              session: widget.session,
-              track: track,
-              asset: widget.assets[track.mediaAssetId],
-              filenameCoordinator: widget.filenameCoordinator,
-              onReload: widget.onReloadTrack == null
-                  ? null
-                  : () => widget.onReloadTrack!(track),
-              onKeepPaused: widget.onKeepTrackPaused == null
-                  ? null
-                  : () => widget.onKeepTrackPaused!(track),
-              onBuildRegion: widget.onBuildRegion,
-              onRemove: () async {
-                setState(
-                  () => _tracks.removeWhere((item) => item.id == track.id),
-                );
-                if (widget.filenameCoordinator.activeId == track.id) {
-                  widget.filenameCoordinator.clear();
-                }
-                if (widget.onRemoveTrack != null) {
-                  await widget.onRemoveTrack!(track);
-                } else {
-                  await widget.session.removeTrack(track.id);
-                }
-              },
-            ),
-          ),
-        ),
-        if (widget.onReorderTracks != null)
-          Semantics(
-            container: true,
-            label: '重新排序 ${track.title}',
-            button: true,
-            child: ExcludeSemantics(
-              child: ReorderableDragStartListener(
-                key: ValueKey<String>('reorder-${track.id.value}'),
-                index: index,
-                child: const Padding(
-                  padding: EdgeInsets.only(top: 18, left: 4),
-                  child: Icon(Icons.drag_handle),
-                ),
-              ),
-            ),
-          ),
-      ],
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.small),
+      child: _ProjectTrackCard(
+        session: widget.session,
+        track: track,
+        asset: widget.assets[track.mediaAssetId],
+        filenameCoordinator: widget.filenameCoordinator,
+        reorderIndex: widget.onReorderTracks == null ? null : index,
+        onMoveUp: widget.onReorderTracks == null || index == 0
+            ? null
+            : () => _moveTrack(index, -1),
+        onMoveDown:
+            widget.onReorderTracks == null || index == _tracks.length - 1
+            ? null
+            : () => _moveTrack(index, 1),
+        onReload: widget.onReloadTrack == null
+            ? null
+            : () => widget.onReloadTrack!(track),
+        onKeepPaused: widget.onKeepTrackPaused == null
+            ? null
+            : () => widget.onKeepTrackPaused!(track),
+        onBuildRegion: widget.onBuildRegion,
+        onRemove: () async {
+          setState(() => _tracks.removeWhere((item) => item.id == track.id));
+          if (widget.filenameCoordinator.activeId == track.id) {
+            widget.filenameCoordinator.clear();
+          }
+          if (widget.onRemoveTrack != null) {
+            await widget.onRemoveTrack!(track);
+          } else {
+            await widget.session.removeTrack(track.id);
+          }
+        },
+      ),
     );
+  }
+
+  Future<void> _moveTrack(int oldIndex, int delta) async {
+    final newIndex = oldIndex + delta;
+    if (newIndex < 0 || newIndex >= _tracks.length) {
+      return;
+    }
+    setState(() {
+      final moved = _tracks.removeAt(oldIndex);
+      _tracks.insert(newIndex, moved);
+    });
+    await widget.onReorderTracks!(List<ProjectTrack>.unmodifiable(_tracks));
   }
 }
 
@@ -391,6 +386,9 @@ final class _ProjectTrackCard extends StatefulWidget {
     required this.asset,
     required this.filenameCoordinator,
     required this.onRemove,
+    this.reorderIndex,
+    this.onMoveUp,
+    this.onMoveDown,
     this.onReload,
     this.onKeepPaused,
     this.onBuildRegion,
@@ -401,6 +399,9 @@ final class _ProjectTrackCard extends StatefulWidget {
   final MediaAsset? asset;
   final OverflowFilenameCoordinator filenameCoordinator;
   final Future<void> Function() onRemove;
+  final int? reorderIndex;
+  final Future<void> Function()? onMoveUp;
+  final Future<void> Function()? onMoveDown;
   final Future<void> Function()? onReload;
   final Future<void> Function()? onKeepPaused;
   final void Function(String region)? onBuildRegion;
@@ -487,6 +488,9 @@ final class _ProjectTrackCardState extends State<_ProjectTrackCard> {
       onRemove: widget.onRemove,
       onKeepPaused: widget.onKeepPaused,
       onShowDiagnostics: () => _showDiagnostics(context),
+      reorderIndex: widget.reorderIndex,
+      onMoveUp: widget.onMoveUp,
+      onMoveDown: widget.onMoveDown,
     );
   }
 

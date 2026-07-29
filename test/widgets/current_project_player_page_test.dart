@@ -490,10 +490,43 @@ void main() {
     await _disposeSession(tester, session);
   });
 
-  testWidgets('reorder delegates and updates the ordered track list', (
+  testWidgets(
+    'uses a three-second badge surface rather than a persistent drag handle',
+    (tester) async {
+      final tracks = _tracks(3);
+      final session = _session(tracks);
+      final reordered = <List<ProjectTrack>>[];
+      await tester.pumpWidget(
+        _app(
+          session,
+          tracks,
+          onReorderTracks: (value) async => reordered.add(value),
+        ),
+      );
+
+      expect(find.byIcon(Icons.drag_handle), findsNothing);
+      final reorderStart = tester.getCenter(
+        find.byKey(const ValueKey<String>('reorder-surface-track-1')),
+      );
+      final gesture = await tester.startGesture(reorderStart);
+      await tester.pump(const Duration(seconds: 2, milliseconds: 900));
+      expect(reordered, isEmpty);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.up();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('long-press-reorder-feedback')),
+        findsAtLeastNWidgets(1),
+      );
+
+      await _disposeSession(tester, session);
+    },
+  );
+
+  testWidgets('more menu keeps accessible move-down reorder available', (
     tester,
   ) async {
-    final tracks = _tracks(3);
+    final tracks = _tracks(2);
     final session = _session(tracks);
     final reordered = <List<ProjectTrack>>[];
     await tester.pumpWidget(
@@ -504,26 +537,14 @@ void main() {
       ),
     );
 
-    final reorderStart = tester.getCenter(
-      find.byKey(const ValueKey<String>('reorder-track-1')),
-    );
-    final reorderTarget =
-        tester.getCenter(
-          find.byKey(const ValueKey<String>('reorder-track-2')),
-        ) +
-        const Offset(0, 260);
-    await tester.dragFrom(reorderStart, reorderTarget - reorderStart);
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(reordered, isNotEmpty);
-    expect(
-      reordered.last.map((track) => track.id),
-      containsAll(<ProjectTrackId>[tracks[0].id, tracks[1].id, tracks[2].id]),
-    );
-    expect(
-      reordered.last.map((track) => track.id),
-      isNot(equals(tracks.map((track) => track.id))),
-    );
+    await tester.tap(find.byKey(const ValueKey<String>('track-menu-track-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('下移轨道'), findsOneWidget);
+    await tester.tap(find.text('下移轨道'));
+    await tester.pump();
 
+    expect(reordered, hasLength(1));
+    expect(reordered.single.first.id, tracks[1].id);
     await _disposeSession(tester, session);
   });
 

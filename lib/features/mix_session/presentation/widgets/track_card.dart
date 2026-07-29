@@ -5,6 +5,7 @@ import 'package:layered_audio/app/theme/app_colors.dart';
 import 'package:layered_audio/app/theme/app_radii.dart';
 import 'package:layered_audio/app/theme/app_spacing.dart';
 import 'package:layered_audio/app/theme/player_theme_extension.dart';
+import 'package:layered_audio/features/mix_session/presentation/widgets/long_press_reorder_surface.dart';
 import 'package:layered_audio/features/mix_session/presentation/widgets/track_number_badge.dart';
 
 /// Compact presentation container for one track.
@@ -26,6 +27,9 @@ final class TrackCard extends StatelessWidget {
     this.onRemove,
     this.onKeepPaused,
     this.onShowDiagnostics,
+    this.reorderIndex,
+    this.onMoveUp,
+    this.onMoveDown,
     this.onReorder,
     super.key,
   }) : assert(trackId != '');
@@ -53,6 +57,13 @@ final class TrackCard extends StatelessWidget {
   final FutureOr<void> Function()? onRemove;
   final FutureOr<void> Function()? onKeepPaused;
   final FutureOr<void> Function()? onShowDiagnostics;
+
+  /// Starts a pointer reorder only from the non-interactive badge surface.
+  final int? reorderIndex;
+
+  /// Accessible non-pointer reorder alternatives.
+  final FutureOr<void> Function()? onMoveUp;
+  final FutureOr<void> Function()? onMoveDown;
   final FutureOr<void> Function()? onReorder;
 
   @override
@@ -84,6 +95,9 @@ final class TrackCard extends StatelessWidget {
               onRemove: onRemove,
               onKeepPaused: onKeepPaused,
               onShowDiagnostics: onShowDiagnostics,
+              reorderIndex: reorderIndex,
+              onMoveUp: onMoveUp,
+              onMoveDown: onMoveDown,
               onReorder: onReorder,
             ),
             if (progress != null) ...<Widget>[
@@ -118,6 +132,9 @@ final class TrackHeader extends StatelessWidget {
     this.onRemove,
     this.onKeepPaused,
     this.onShowDiagnostics,
+    this.reorderIndex,
+    this.onMoveUp,
+    this.onMoveDown,
     this.onReorder,
     super.key,
   });
@@ -131,6 +148,9 @@ final class TrackHeader extends StatelessWidget {
   final FutureOr<void> Function()? onRemove;
   final FutureOr<void> Function()? onKeepPaused;
   final FutureOr<void> Function()? onShowDiagnostics;
+  final int? reorderIndex;
+  final FutureOr<void> Function()? onMoveUp;
+  final FutureOr<void> Function()? onMoveDown;
   final FutureOr<void> Function()? onReorder;
 
   @override
@@ -138,7 +158,7 @@ final class TrackHeader extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
-        TrackNumberBadge(order: order, state: visualState),
+        _reorderSurface(context),
         const SizedBox(width: AppSpacing.small),
         Expanded(
           child: Semantics(
@@ -153,9 +173,24 @@ final class TrackHeader extends StatelessWidget {
           onRemove: onRemove,
           onKeepPaused: onKeepPaused,
           onShowDiagnostics: onShowDiagnostics,
+          onMoveUp: onMoveUp,
+          onMoveDown: onMoveDown,
           onReorder: onReorder,
         ),
       ],
+    );
+  }
+
+  Widget _reorderSurface(BuildContext context) {
+    final badge = TrackNumberBadge(order: order, state: visualState);
+    final reorderIndex = this.reorderIndex;
+    if (reorderIndex == null) {
+      return badge;
+    }
+    return LongPressReorderSurface(
+      key: ValueKey<String>('reorder-surface-$trackId'),
+      index: reorderIndex,
+      child: badge,
     );
   }
 }
@@ -168,6 +203,8 @@ final class MoreButton extends StatelessWidget {
     this.onRemove,
     this.onKeepPaused,
     this.onShowDiagnostics,
+    this.onMoveUp,
+    this.onMoveDown,
     this.onReorder,
     super.key,
   });
@@ -177,6 +214,8 @@ final class MoreButton extends StatelessWidget {
   final FutureOr<void> Function()? onRemove;
   final FutureOr<void> Function()? onKeepPaused;
   final FutureOr<void> Function()? onShowDiagnostics;
+  final FutureOr<void> Function()? onMoveUp;
+  final FutureOr<void> Function()? onMoveDown;
   final FutureOr<void> Function()? onReorder;
 
   @override
@@ -206,6 +245,14 @@ final class MoreButton extends StatelessWidget {
                 _TrackMenuAction.diagnostics,
                 '查看诊断信息',
                 Icons.info_outline,
+              ),
+            if (onMoveUp != null)
+              _menuItem(_TrackMenuAction.moveUp, '上移轨道', Icons.arrow_upward),
+            if (onMoveDown != null)
+              _menuItem(
+                _TrackMenuAction.moveDown,
+                '下移轨道',
+                Icons.arrow_downward,
               ),
             if (onReorder != null)
               _menuItem(_TrackMenuAction.reorder, '重新排序', Icons.drag_handle),
@@ -241,6 +288,8 @@ final class MoreButton extends StatelessWidget {
       _TrackMenuAction.remove => onRemove,
       _TrackMenuAction.keepPaused => onKeepPaused,
       _TrackMenuAction.diagnostics => onShowDiagnostics,
+      _TrackMenuAction.moveUp => onMoveUp,
+      _TrackMenuAction.moveDown => onMoveDown,
       _TrackMenuAction.reorder => onReorder,
     };
     if (callback != null) {
@@ -249,4 +298,12 @@ final class MoreButton extends StatelessWidget {
   }
 }
 
-enum _TrackMenuAction { reload, remove, keepPaused, diagnostics, reorder }
+enum _TrackMenuAction {
+  reload,
+  remove,
+  keepPaused,
+  diagnostics,
+  moveUp,
+  moveDown,
+  reorder,
+}

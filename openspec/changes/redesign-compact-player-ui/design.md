@@ -332,7 +332,14 @@ failure uses danger plus an icon/semantic state, and disabled lowers opacity.
 The badge is built outside the high-frequency position region.
 
 The fixed-space `MoreButton` retains access to existing reload, remove,
-interruption keep-paused, and accessible reorder actions as applicable.
+interruption keep-paused, diagnostics, and accessible reorder actions as
+applicable. It does not show a persistent drag handle. Reordering begins only
+after a roughly three-second long press on a card's non-interactive surface;
+buttons, sliders, popup menus, and filename inspection never start it. Pending
+and dragging feedback is visible and a lightweight haptic is used where the
+platform supports it. Pointer cancellation, release, disposal, and track
+removal clear the pending gesture. Keyboard and assistive users retain
+equivalent move-up/move-down actions.
 
 ### 7. Controlled filename overflow
 
@@ -341,7 +348,9 @@ The selected implementation is a reusable, self-owned
 
 Measurement uses the actual constraints and typography (for example
 `LayoutBuilder` plus `TextPainter`). A fitting name renders as a normal static
-single line. An overflowing name uses a clipped horizontal viewport. At most
+single line. An overflowing name uses a clipped horizontal viewport while its
+inner `Text` is laid out at its complete intrinsic width, never pre-ellipsized
+to viewport width. At most
 one `ProjectTrackId` is the page's ephemeral active filename:
 
 1. an explicitly clicked/selected track has priority;
@@ -398,17 +407,20 @@ fraction. Wide screens lengthen only the flexible slider.
 
 ### 9. Per-track transport
 
-The centered transport row contains back `15` seconds, the primary
-play/pause/replay control, and forward `15` seconds. The central control is a
+The centered transport row contains back `10` seconds, the primary
+play/pause/replay control, and forward `10` seconds. It uses Flutter's
+available `replay_10` and `forward_10` icons. The central control is a
 warm-gold filled circle of roughly `48–56` logical pixels with a dark icon.
 Loading/buffering uses an accessible progress treatment; failure uses an
 explicit retry/error entry. Back/forward controls remain visually secondary
 but have at least approximately `44` logical-pixel activation targets.
 
-Skip operations derive a clamped target for the current track and delegate to
-the existing seek command. They are disabled when the track cannot seek and
-never alter sibling tracks. Completion continues to use the existing replay
-semantics; the UI does not implement its own seek-before-play rule.
+Skip operations use a fixed ten-second delta, derive a target clamped to
+`[Duration.zero, duration]` for the current track, and delegate to the
+existing seek command. They are disabled when duration is unavailable or the
+track cannot seek and never alter sibling tracks. Completion continues to use
+the existing replay semantics; the UI does not implement its own
+seek-before-play rule.
 
 ### 10. Per-track volume and status text
 
@@ -445,9 +457,11 @@ The dock contains:
 
 It uses `surfaceElevated`, a subtle border/shadow, and the outer `SafeArea`; it
 does not require blur. At wide widths it stretches. At narrow widths and large
-text scale, internal `Flexible` regions, bounded label widths, and—if
-necessary—height growth or same-component wrapping prevent overlap without
-switching to a different platform layout.
+text scale, aggregate play/pause, compact count/state, master-volume icon,
+flexible slider, and fixed percentage remain in one horizontal control row.
+Internal `Flexible` regions, bounded label widths, compressed gaps, and—if
+necessary—height growth prevent overlap without placing master volume on a
+second row or switching to a different platform layout.
 
 The aggregate button selects only `session.playAll()` or
 `session.pauseAll()` from the existing `MasterPlaybackState`. It neither
@@ -501,7 +515,7 @@ unnecessarily rebuild static header, badges, and sibling cards.
 Every icon-only action has localized semantics and current-state value:
 
 - menu, optional settings when its callback exists, and `导入音频`;
-- per-track play/pause/replay, back 15 seconds, forward 15 seconds;
+- per-track play/pause/replay, back 10 seconds, forward 10 seconds;
 - per-track volume slider and mute toggle;
 - aggregate play/pause;
 - master volume slider and mute state;

@@ -84,7 +84,7 @@ void main() {
         tester
             .widget<IconButton>(
               find.descendant(
-                of: find.byKey(const ValueKey<String>('track-back-15-track-1')),
+                of: find.byKey(const ValueKey<String>('track-back-10-track-1')),
                 matching: find.byType(IconButton),
               ),
             )
@@ -96,7 +96,7 @@ void main() {
             .widget<IconButton>(
               find.descendant(
                 of: find.byKey(
-                  const ValueKey<String>('track-forward-15-track-1'),
+                  const ValueKey<String>('track-forward-10-track-1'),
                 ),
                 matching: find.byType(IconButton),
               ),
@@ -109,16 +109,16 @@ void main() {
   );
 
   testWidgets(
-    'clamps per-track skips and delegates completed replay to session',
+    'uses ten-second skips with matching semantics, clamps, and keeps replay',
     (tester) async {
-      final setup = _Setup.withDuration(const Duration(seconds: 20));
+      final setup = _Setup.withDuration(const Duration(seconds: 45));
       await setup.session.loadTrack(setup.track.id, _source(setup.track));
       setup.player.emit(
         TrackPlaybackSnapshot(
           trackId: setup.track.id,
-          phase: TrackPlaybackPhase.completed,
-          position: const Duration(seconds: 20),
-          duration: const Duration(seconds: 20),
+          phase: TrackPlaybackPhase.ready,
+          position: const Duration(seconds: 23),
+          duration: const Duration(seconds: 45),
         ),
       );
       await tester.pumpWidget(
@@ -131,18 +131,77 @@ void main() {
       );
       await tester.pump();
 
+      expect(find.bySemanticsLabel('后退 10 秒'), findsOneWidget);
+      expect(find.bySemanticsLabel('前进 10 秒'), findsOneWidget);
+      expect(find.byTooltip('后退 10 秒'), findsOneWidget);
+      expect(find.byTooltip('前进 10 秒'), findsOneWidget);
+      expect(
+        tester
+            .widget<Icon>(
+              find.descendant(
+                of: find.byKey(const ValueKey<String>('track-back-10-track-1')),
+                matching: find.byType(Icon),
+              ),
+            )
+            .icon,
+        Icons.replay_10,
+      );
+      expect(
+        tester
+            .widget<Icon>(
+              find.descendant(
+                of: find.byKey(
+                  const ValueKey<String>('track-forward-10-track-1'),
+                ),
+                matching: find.byType(Icon),
+              ),
+            )
+            .icon,
+        Icons.forward_10,
+      );
+
       await tester.tap(
-        find.byKey(const ValueKey<String>('track-back-15-track-1')),
+        find.byKey(const ValueKey<String>('track-back-10-track-1')),
       );
       await tester.pump();
-      expect(setup.player.commands.last.position, const Duration(seconds: 5));
+      expect(setup.player.commands.last.position, const Duration(seconds: 13));
+
+      setup.player.emit(
+        TrackPlaybackSnapshot(
+          trackId: setup.track.id,
+          phase: TrackPlaybackPhase.ready,
+          position: const Duration(seconds: 4),
+          duration: const Duration(seconds: 45),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('track-back-10-track-1')),
+      );
+      await tester.pump();
+      expect(setup.player.commands.last.position, Duration.zero);
+
+      setup.player.emit(
+        TrackPlaybackSnapshot(
+          trackId: setup.track.id,
+          phase: TrackPlaybackPhase.ready,
+          position: const Duration(seconds: 39),
+          duration: const Duration(seconds: 45),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('track-forward-10-track-1')),
+      );
+      await tester.pump();
+      expect(setup.player.commands.last.position, const Duration(seconds: 45));
 
       setup.player.emit(
         TrackPlaybackSnapshot(
           trackId: setup.track.id,
           phase: TrackPlaybackPhase.completed,
-          position: const Duration(seconds: 20),
-          duration: const Duration(seconds: 20),
+          position: const Duration(seconds: 45),
+          duration: const Duration(seconds: 45),
         ),
       );
       await tester.pump();
@@ -163,6 +222,58 @@ void main() {
       await _dispose(tester, setup.session);
     },
   );
+
+  testWidgets('ten-second skip affects only its own track', (tester) async {
+    final setup = _TwoTrackSetup.withDuration(const Duration(seconds: 45));
+    await setup.session.loadTrack(setup.first.id, _source(setup.first));
+    await setup.session.loadTrack(setup.second.id, _source(setup.second));
+    setup.firstPlayer.emit(
+      TrackPlaybackSnapshot(
+        trackId: setup.first.id,
+        phase: TrackPlaybackPhase.ready,
+        position: const Duration(seconds: 23),
+        duration: const Duration(seconds: 45),
+      ),
+    );
+    setup.secondPlayer.emit(
+      TrackPlaybackSnapshot(
+        trackId: setup.second.id,
+        phase: TrackPlaybackPhase.ready,
+        position: const Duration(seconds: 31),
+        duration: const Duration(seconds: 45),
+      ),
+    );
+    await tester.pumpWidget(
+      _app(
+        Column(
+          children: <Widget>[
+            TrackTransportControls(
+              session: setup.session,
+              trackId: setup.first.id,
+            ),
+            TrackTransportControls(
+              session: setup.session,
+              trackId: setup.second.id,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final secondCommandCount = setup.secondPlayer.commands.length;
+    await tester.tap(
+      find.byKey(const ValueKey<String>('track-forward-10-track-1')),
+    );
+    await tester.pump();
+
+    expect(
+      setup.firstPlayer.commands.last.position,
+      const Duration(seconds: 33),
+    );
+    expect(setup.secondPlayer.commands, hasLength(secondCommandCount));
+    await _dispose(tester, setup.session);
+  });
 
   testWidgets(
     'uses saved track volume and mute state without effective-volume display',
@@ -289,6 +400,78 @@ final class _Setup {
     return _Setup._(session, track, factory.created[track.id]!);
   }
 }
+
+final class _TwoTrackSetup {
+  _TwoTrackSetup._(
+    this.session,
+    this.first,
+    this.second,
+    this.firstPlayer,
+    this.secondPlayer,
+  );
+
+  final MixSessionController session;
+  final ProjectTrack first;
+  final ProjectTrack second;
+  final FakeTrackPlayer firstPlayer;
+  final FakeTrackPlayer secondPlayer;
+
+  factory _TwoTrackSetup.withDuration(Duration duration) {
+    final projectId = ProjectId.parse('project-controls');
+    final first = _track(
+      id: 'track-1',
+      projectId: projectId,
+      assetId: 'asset-1',
+      order: 0,
+    );
+    final second = _track(
+      id: 'track-2',
+      projectId: projectId,
+      assetId: 'asset-2',
+      order: 1,
+    );
+    final factory = FakeTrackPlayerFactory(
+      durations: <ProjectTrackId, Duration?>{
+        first.id: duration,
+        second.id: duration,
+      },
+    );
+    final session = MixSessionController(
+      project: MixProject(
+        id: projectId,
+        title: 'Controls',
+        trackIds: <ProjectTrackId>[first.id, second.id],
+        createdAt: DateTime.utc(2026, 1, 1),
+        updatedAt: DateTime.utc(2026, 1, 1),
+        lastOpenedAt: DateTime.utc(2026, 1, 1),
+      ),
+      tracks: <ProjectTrack>[first, second],
+      playerFactory: factory,
+    );
+    return _TwoTrackSetup._(
+      session,
+      first,
+      second,
+      factory.created[first.id]!,
+      factory.created[second.id]!,
+    );
+  }
+}
+
+ProjectTrack _track({
+  required String id,
+  required ProjectId projectId,
+  required String assetId,
+  required int order,
+}) => ProjectTrack(
+  id: ProjectTrackId.parse(id),
+  projectId: projectId,
+  mediaAssetId: MediaAssetId.parse(assetId),
+  title: 'Track $order',
+  order: order,
+  createdAt: DateTime.utc(2026, 1, 1),
+  updatedAt: DateTime.utc(2026, 1, 1),
+);
 
 PlayableSource _source(ProjectTrack track) => LocalPlayableSource(
   assetId: track.mediaAssetId,

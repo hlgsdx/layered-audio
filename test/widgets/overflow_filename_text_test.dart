@@ -81,6 +81,107 @@ void main() {
     },
   );
 
+  testWidgets('uses a finite viewport height in an unbounded list row', (
+    tester,
+  ) async {
+    final key = GlobalKey<OverflowFilenameTextState>();
+    final coordinator = OverflowFilenameCoordinator();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: 120,
+                  child: OverflowFilenameText(
+                    key: key,
+                    filename: 'voice_track_(final)_v2_48kHz_24bit.wav',
+                    trackId: _trackId('track-1'),
+                    coordinator: coordinator,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final viewport = find.descendant(
+      of: find.byType(OverflowFilenameText),
+      matching: find.byType(ClipRect),
+    );
+    expect(key.currentState!.debugIsOverflowing, isTrue);
+    expect(tester.getSize(viewport).height, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'lays out complete filenames beyond the viewport and reveals their tails',
+    (tester) async {
+      const filenames = <String>[
+        'track_01_low_pulse.wav',
+        'RJ123456_本編_耳かき_右耳_高音質版.wav',
+        '【バイノーラル】雨音と囁きによる長時間睡眠導入トラック_01.flac',
+        'voice_track_(final)_v2_48kHz_24bit.wav',
+      ];
+
+      for (final filename in filenames) {
+        final coordinator = OverflowFilenameCoordinator();
+        final key = GlobalKey<OverflowFilenameTextState>();
+        await tester.pumpWidget(
+          _FilenameHost(
+            width: 120,
+            child: OverflowFilenameText(
+              key: key,
+              filename: filename,
+              trackId: _trackId(filename),
+              coordinator: coordinator,
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final state = key.currentState!;
+        expect(
+          state.debugMeasuredWidth,
+          greaterThan(state.debugAvailableWidth),
+        );
+        expect(state.debugMaxOffset, greaterThan(0));
+
+        coordinator.activate(_trackId(filename));
+        final animationMilliseconds =
+            (state.debugMaxOffset / 32 * 1000).ceil() + 50;
+        await tester.pump(const Duration(milliseconds: 1000));
+        await tester.pump(Duration(milliseconds: animationMilliseconds));
+
+        expect(state.debugOffset, closeTo(state.debugMaxOffset, 0.5));
+
+        final textRect = tester.getRect(find.text(filename));
+        final viewportRect = tester.getRect(
+          find.descendant(
+            of: find.byType(OverflowFilenameText),
+            matching: find.byType(ClipRect),
+          ),
+        );
+        // The paragraph itself is wider than the viewport. At the final
+        // offset, its right edge aligns with the viewport's right edge, which
+        // means the final filename segment (including its extension) is the
+        // visible one rather than a translated ellipsis layout.
+        expect(textRect.width, closeTo(state.debugMeasuredWidth, 0.5));
+        expect(
+          textRect.left,
+          closeTo(viewportRect.left - state.debugMaxOffset, 0.75),
+        );
+        expect(textRect.right, closeTo(viewportRect.right, 0.75));
+      }
+    },
+  );
+
   testWidgets(
     'delays constant-speed motion to one active filename and pauses at end',
     (tester) async {
@@ -212,7 +313,7 @@ void main() {
 
     expect(key.currentState!.debugMotionStarted, isFalse);
     expect(key.currentState!.debugHasTicker, isFalse);
-    await tester.tap(find.text('voice_track_(final)_v2_48kHz_24bit.wav'));
+    await tester.tap(find.byType(OverflowFilenameText));
     expect(inspected, 'voice_track_(final)_v2_48kHz_24bit.wav');
     expect(
       find.byTooltip('voice_track_(final)_v2_48kHz_24bit.wav'),

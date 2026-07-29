@@ -33,6 +33,8 @@ final class TrackTransportControls extends StatefulWidget {
 }
 
 final class _TrackTransportControlsState extends State<TrackTransportControls> {
+  static const _skipInterval = Duration(seconds: 10);
+
   late TrackControllerState _state;
   StreamSubscription<TrackControllerState>? _subscription;
 
@@ -101,11 +103,11 @@ final class _TrackTransportControlsState extends State<TrackTransportControls> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             _SecondaryTransportButton(
-              key: ValueKey<String>('track-back-15-${widget.trackId.value}'),
-              label: '后退 15 秒',
+              key: ValueKey<String>('track-back-10-${widget.trackId.value}'),
+              label: '后退 10 秒',
               icon: Icons.replay_10,
               enabled: canSeek && !loading && !failed,
-              onPressed: () => _skip(const Duration(seconds: -15)),
+              onPressed: () => _skip(-_skipInterval),
             ),
             const SizedBox(width: AppSpacing.medium),
             SizedBox(
@@ -149,11 +151,11 @@ final class _TrackTransportControlsState extends State<TrackTransportControls> {
             ),
             const SizedBox(width: AppSpacing.medium),
             _SecondaryTransportButton(
-              key: ValueKey<String>('track-forward-15-${widget.trackId.value}'),
-              label: '前进 15 秒',
+              key: ValueKey<String>('track-forward-10-${widget.trackId.value}'),
+              label: '前进 10 秒',
               icon: Icons.forward_10,
               enabled: canSeek && !loading && !failed,
-              onPressed: () => _skip(const Duration(seconds: 15)),
+              onPressed: () => _skip(_skipInterval),
             ),
           ],
         ),

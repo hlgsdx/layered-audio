@@ -27,6 +27,8 @@ track and mix-session behavior.
 - Restructure each compact track card around independent progress, seek,
   transport, mute, volume, loading, and error controls without changing their
   application commands or state semantics.
+- Align the visible replay/forward icons, labels, semantics, and clamped
+  current-track seek delta at ten seconds.
 - Make the bottom dock the only primary aggregate play/pause entry, retain
   direct master-volume access, and remove the top-level aggregate pause action.
 - **Presentation strategy (layout only):** specialize bootstrap's

@@ -49,7 +49,7 @@
 
 - [x] 6.1 Implement current-time + flexible custom progress slider + total-time layout with tabular fixed-width labels, approximately `2`-pixel visual track, small visible thumb, and accessible interaction bounds.
 - [x] 6.2 Keep seek preview local during dragging, commit only on drag end through the existing seek command, and disable determinate seek/skip when duration is unavailable.
-- [x] 6.3 Implement centered back-15/play-pause-replay/forward-15 controls with a `48–56` logical-pixel warm-gold primary button, accessible secondary targets, clamped current-track seeking, and existing completed-track replay behavior.
+- [x] 6.3 Implement centered back-10/play-pause-replay/forward-10 controls with a `48–56` logical-pixel warm-gold primary button, accessible secondary targets, clamped current-track seeking, and existing completed-track replay behavior.
 - [x] 6.4 Implement mute icon + flexible custom track-volume slider + fixed tabular percentage using actual track state and existing mute/volume commands; do not recompute effective volume in Presentation.
 - [x] 6.5 Implement accessible loading/buffering progress and retry/error treatment for missing file, unsupported format, and playback failure; remove normal `就绪` text from ready/paused cards and keep healthy sibling controls usable.
 - [x] 6.6 Add widget/controller-delegation tests for play/pause/replay state, back/forward clamping and disabled behavior, local seek drag, unknown duration, actual track volume/mute percentage, loading, buffering, error, no `就绪`, and sibling isolation.
@@ -69,7 +69,7 @@
 - [ ] 8.1 Add per-track sampled Presentation bindings at a configurable `200–500 ms` cadence (baseline `250 ms`) with region-level equality/select behavior for progress, transport, volume, badge, and filename activation; use no code generation.
 - [ ] 8.2 Ensure `PlayerHeader` ignores progress and never shares project-title state with filename animation, playing-count changes rebuild only status/dock regions, position changes rebuild only the matching progress region, filename animation repaints only its own clipped region, and master-volume presentation updates do not rebuild every card.
 - [ ] 8.3 Add rebuild-count instrumentation and tests for one-track position updates, master-volume updates, active filename ticks, sibling isolation, and removal/disposal of every presentation subscription and animation resource.
-- [ ] 8.4 Add semantic labels and current values for menu, conditional settings, import, full truncated project title, per-track play/pause/replay, back/forward 15 seconds, track mute/volume, aggregate play/pause, master mute/volume, retry/error, and more actions; prove absent settings has no Semantics node.
+- [ ] 8.4 Add semantic labels and current values for menu, conditional settings, import, full truncated project title, per-track play/pause/replay, back/forward 10 seconds, track mute/volume, aggregate play/pause, master mute/volume, retry/error, and more actions; prove absent settings has no Semantics node.
 - [ ] 8.5 Add focus/keyboard, approximately `44 × 44` logical-pixel touch-target, non-color error, Reduce Motion, and text-scaling tests on representative mobile and desktop configurations.
 - [ ] 8.6 Run `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, the affected rebuild/accessibility tests, `flutter test`, and `openspec validate --all --strict --no-interactive`; record actual results.
 

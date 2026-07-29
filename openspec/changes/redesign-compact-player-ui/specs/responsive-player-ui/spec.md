@@ -148,7 +148,10 @@ substitute a prettified title, or repeat the format as a separate normal label.
 overflows, the UI SHALL permit inspection of the full original filename while
 limiting automatic horizontal motion to at most one active track, delaying
 motion before it begins, pausing at the end, suspending motion during track-list
-scrolling, and honoring Reduce Motion.
+scrolling, and honoring Reduce Motion. Its viewport SHALL clip while the moved
+text itself remains laid out at its complete intrinsic width; an ellipsized
+viewport-width text node SHALL NOT be translated as a substitute for revealing
+the original trailing characters.
 
 #### Scenario: Render a short filename
 - **GIVEN** `track_01_low_pulse.wav` fits in the available filename width
@@ -163,6 +166,12 @@ scrolling, and honoring Reduce Motion.
 - **THEN** the filename SHALL move horizontally at approximately `28–36` logical pixels per second
 - **AND** it SHALL pause after reaching the end
 - **AND** the user SHALL be able to inspect the complete filename
+
+#### Scenario: Reveal the trailing original filename
+- **GIVEN** an active filename exceeds its viewport
+- **WHEN** its motion reaches the end offset
+- **THEN** the rightmost original characters, including any extension, SHALL be visible
+- **AND** the revealed text SHALL come from the complete original intrinsic layout
 
 #### Scenario: Prevent simultaneous marquees
 - **GIVEN** several visible tracks have overflowing filenames and several tracks are playing
@@ -210,22 +219,22 @@ height that breaks accessibility.
 - **AND** controls and text SHALL NOT overlap or crash
 
 ### Requirement: Provide independent compact track transport
-Every seekable track card SHALL provide centered back-15-seconds,
-play/pause/replay, and forward-15-seconds controls. The warm-gold filled
+Every seekable track card SHALL provide centered back-10-seconds,
+play/pause/replay, and forward-10-seconds controls. The warm-gold filled
 play/pause control SHALL be the card's primary focus; skip controls SHALL be
 secondary, SHALL retain approximately `44` logical-pixel interactive targets,
 and SHALL affect only that track through existing controller commands.
 
-#### Scenario: Seek backward fifteen seconds
-- **GIVEN** a seekable track is positioned later than fifteen seconds
-- **WHEN** the user activates its back-15-seconds control
+#### Scenario: Seek backward ten seconds
+- **GIVEN** a seekable track is positioned later than ten seconds
+- **WHEN** the user activates its back-10-seconds control
 - **THEN** the UI SHALL delegate a clamped seek target to that track's existing seek command
 - **AND** sibling track positions SHALL remain unchanged
 
 #### Scenario: Disable skip for unavailable duration
 - **GIVEN** a track does not expose a seekable duration
 - **WHEN** its transport controls render
-- **THEN** its back-15-seconds and forward-15-seconds actions SHALL be disabled
+- **THEN** its back-10-seconds and forward-10-seconds actions SHALL be disabled
 - **AND** the UI SHALL NOT invent a duration or seek range
 
 #### Scenario: Render loading and failure transport
@@ -305,6 +314,14 @@ transport, track volume/mute, loading or error state, and access to applicable
 reload, remove, keep-paused, and reorder actions. It SHALL NOT display artwork
 or a duplicate format label.
 
+#### Scenario: Reorder from a non-interactive card surface
+- **GIVEN** track reordering is available
+- **WHEN** a user holds a card's non-interactive surface for approximately three seconds
+- **THEN** the UI SHALL enter reorder drag with explicit visual feedback and available lightweight haptic feedback
+- **AND** buttons, sliders, popup menus, and filename inspection SHALL NOT initiate the drag
+- **AND** release, cancellation, removal, and disposal SHALL clear pending gesture state
+- **AND** keyboard and assistive users SHALL retain equivalent move-up and move-down reorder actions
+
 #### Scenario: Render a failed track card
 - **GIVEN** a track failed because its managed file is missing
 - **WHEN** its card is rendered
@@ -351,6 +368,12 @@ play/pause entry on the player page. It SHALL show actual playing and total
 counts, aggregate state text, and master volume, SHALL delegate aggregate
 commands to the existing session state machine, and SHALL NOT use
 previous/next-track or co-equal persistent stop controls.
+
+#### Scenario: Keep master controls on one horizontal row
+- **GIVEN** the dock renders at default, narrow, or enlarged text scale
+- **WHEN** aggregate controls are visible
+- **THEN** aggregate play/pause, compact count/state, master-volume icon, flexible slider, and fixed percentage SHALL remain in one horizontal control row
+- **AND** the master-volume control SHALL NOT move to a second row
 
 #### Scenario: Session is in a mixed state
 - **GIVEN** some tracks are playing and others are individually paused
@@ -432,7 +455,7 @@ and increased text scale SHALL not crash or overlap essential controls.
 #### Scenario: Screen reader inspects track controls
 - **GIVEN** a track card is focused by assistive technology
 - **WHEN** focus moves across its controls
-- **THEN** play/pause, back 15 seconds, forward 15 seconds, mute, volume, and more actions SHALL expose distinct labels and current values
+- **THEN** play/pause, back 10 seconds, forward 10 seconds, mute, volume, and more actions SHALL expose distinct labels and current values
 - **AND** error meaning SHALL be available through text or semantics in addition to color
 
 #### Scenario: Use enlarged text

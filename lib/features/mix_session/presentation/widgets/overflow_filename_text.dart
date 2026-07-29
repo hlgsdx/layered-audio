@@ -175,8 +175,16 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
         _queueLayoutUpdate(layout);
 
         final offset = _offset.clamp(0.0, layout.maxOffset).toDouble();
+        final textHeight = painter.height;
+        // `ClipRect` receives the tight viewport constraint from `SizedBox`.
+        // Its child must explicitly escape that constraint; otherwise the Text
+        // is laid out at the viewport width first and moving it only reveals
+        // the ellipsized/clipped layout rather than the original filename.
+        // `OverflowBox` keeps the clip at the visible width while giving the
+        // translated Text its full measured intrinsic width.
         final text = SizedBox(
-          width: layout.maxOffset > 0 ? layout.textWidth : availableWidth,
+          width: layout.textWidth,
+          height: textHeight,
           child: Text(
             widget.filename,
             maxLines: 1,
@@ -187,8 +195,19 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
         );
         final viewport = SizedBox(
           width: availableWidth,
+          height: textHeight,
           child: ClipRect(
-            child: Transform.translate(offset: Offset(-offset, 0), child: text),
+            child: OverflowBox(
+              alignment: Alignment.centerLeft,
+              minWidth: layout.textWidth,
+              maxWidth: layout.textWidth,
+              minHeight: textHeight,
+              maxHeight: textHeight,
+              child: Transform.translate(
+                offset: Offset(-offset, 0),
+                child: text,
+              ),
+            ),
           ),
         );
 

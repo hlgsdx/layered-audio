@@ -69,7 +69,6 @@ final class _MasterControlDockContents extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
     return Material(
       color: Colors.transparent,
       child: DecoratedBox(
@@ -95,8 +94,7 @@ final class _MasterControlDockContents extends StatelessWidget {
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final needsWrap = constraints.maxWidth < 520 || textScale > 1.25;
-              return needsWrap ? _stacked(context) : _inline(context);
+              return _inline(context);
             },
           ),
         ),
@@ -106,30 +104,21 @@ final class _MasterControlDockContents extends StatelessWidget {
 
   Widget _inline(BuildContext context) {
     return Row(
+      key: const ValueKey<String>('master-control-row'),
       children: <Widget>[
         _primaryControl(context),
         const SizedBox(width: AppSpacing.small),
-        Expanded(child: _stateText(context)),
-        const SizedBox(width: AppSpacing.medium),
-        SizedBox(width: 250, child: _volumeControl(context)),
-      ],
-    );
-  }
-
-  Widget _stacked(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            _primaryControl(context),
-            const SizedBox(width: AppSpacing.small),
-            Expanded(child: _stateText(context)),
-          ],
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 72),
+          child: _stateText(context),
         ),
-        const SizedBox(height: AppSpacing.xSmall),
-        _volumeControl(context),
+        const SizedBox(width: AppSpacing.small),
+        _volumeIcon(context),
+        const SizedBox(width: AppSpacing.xSmall),
+        Expanded(child: _volumeSlider(context)),
+        const SizedBox(width: AppSpacing.small),
+        _volumePercentage(context),
+        if (showStopAction && onStop != null) _stopMenu(),
       ],
     );
   }
@@ -188,7 +177,7 @@ final class _MasterControlDockContents extends StatelessWidget {
     );
   }
 
-  Widget _volumeControl(BuildContext context) {
+  Widget _volumeIcon(BuildContext context) {
     final volume = state.masterVolume.value;
     final percent = (volume * 100).round();
     final icon = volume == 0
@@ -196,35 +185,35 @@ final class _MasterControlDockContents extends StatelessWidget {
         : Icons.volume_up_outlined;
     return Semantics(
       label: '主音量 $percent%',
-      child: Row(
-        children: <Widget>[
-          Icon(icon, size: 20, color: AppColors.textSecondary),
-          const SizedBox(width: AppSpacing.xSmall),
-          Expanded(
-            child: Slider(
-              key: const ValueKey<String>('master-volume'),
-              min: 0,
-              max: 1,
-              value: volume,
-              label: '主音量 $percent%',
-              onChanged: onSetVolume,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.small),
-          SizedBox(
-            width: 42,
-            child: Text(
-              '$percent%',
-              key: const ValueKey<String>('master-volume-percentage'),
-              textAlign: TextAlign.end,
-              maxLines: 1,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                fontFeatures: AppTypography.tabularFigures,
-              ),
-            ),
-          ),
-          if (showStopAction && onStop != null) _stopMenu(),
-        ],
+      child: Icon(icon, size: 20, color: AppColors.textSecondary),
+    );
+  }
+
+  Widget _volumeSlider(BuildContext context) {
+    final volume = state.masterVolume.value;
+    final percent = (volume * 100).round();
+    return Slider(
+      key: const ValueKey<String>('master-volume'),
+      min: 0,
+      max: 1,
+      value: volume,
+      label: '主音量 $percent%',
+      onChanged: onSetVolume,
+    );
+  }
+
+  Widget _volumePercentage(BuildContext context) {
+    final percent = (state.masterVolume.value * 100).round();
+    return SizedBox(
+      width: 42,
+      child: Text(
+        '$percent%',
+        key: const ValueKey<String>('master-volume-percentage'),
+        textAlign: TextAlign.end,
+        maxLines: 1,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          fontFeatures: AppTypography.tabularFigures,
+        ),
       ),
     );
   }

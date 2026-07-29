@@ -76,13 +76,17 @@ void main() {
   );
 
   testWidgets(
-    'uses the same dock structure at narrow large-text and wide constraints',
+    'keeps every dock control in one horizontal row at narrow, large-text, and wide constraints',
     (tester) async {
       final session = _session(<ProjectTrack>[
         _track(0),
       ], FakeTrackPlayerFactory());
       for (final configuration in <({double width, TextScaler textScaler})>[
         (width: 320, textScaler: const TextScaler.linear(2)),
+        (width: 375, textScaler: TextScaler.noScaling),
+        (width: 390, textScaler: TextScaler.noScaling),
+        (width: 768, textScaler: TextScaler.noScaling),
+        (width: 834, textScaler: TextScaler.noScaling),
         (width: 1440, textScaler: TextScaler.noScaling),
       ]) {
         await tester.pumpWidget(
@@ -105,6 +109,21 @@ void main() {
           find.byKey(const ValueKey<String>('master-volume')),
           findsOneWidget,
         );
+        final row = tester.getRect(
+          find.byKey(const ValueKey<String>('master-control-row')),
+        );
+        final primary = tester.getRect(
+          find.byKey(const ValueKey<String>('aggregate-play-pause')),
+        );
+        final volume = tester.getRect(
+          find.byKey(const ValueKey<String>('master-volume')),
+        );
+        final percentage = tester.getRect(
+          find.byKey(const ValueKey<String>('master-volume-percentage')),
+        );
+        expect(primary.center.dy, closeTo(volume.center.dy, 1));
+        expect(volume.center.dy, closeTo(percentage.center.dy, 1));
+        expect(row.width, lessThanOrEqualTo(configuration.width));
         expect(tester.takeException(), isNull);
       }
       await tester.pumpWidget(const SizedBox.shrink());
