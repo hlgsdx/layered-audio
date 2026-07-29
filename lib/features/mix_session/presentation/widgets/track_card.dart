@@ -31,6 +31,7 @@ final class TrackCard extends StatelessWidget {
     this.onMoveUp,
     this.onMoveDown,
     this.onReorder,
+    this.onBuildRegion,
     super.key,
   }) : assert(trackId != '');
 
@@ -65,9 +66,11 @@ final class TrackCard extends StatelessWidget {
   final FutureOr<void> Function()? onMoveUp;
   final FutureOr<void> Function()? onMoveDown;
   final FutureOr<void> Function()? onReorder;
+  final void Function(String region)? onBuildRegion;
 
   @override
   Widget build(BuildContext context) {
+    onBuildRegion?.call('card:$trackId');
     final tokens =
         Theme.of(context).extension<PlayerThemeExtension>() ??
         const PlayerThemeExtension.dark();
@@ -99,6 +102,7 @@ final class TrackCard extends StatelessWidget {
               onMoveUp: onMoveUp,
               onMoveDown: onMoveDown,
               onReorder: onReorder,
+              onBuildRegion: onBuildRegion,
             ),
             if (progress != null) ...<Widget>[
               const SizedBox(height: AppSpacing.small),
@@ -136,6 +140,7 @@ final class TrackHeader extends StatelessWidget {
     this.onMoveUp,
     this.onMoveDown,
     this.onReorder,
+    this.onBuildRegion,
     super.key,
   });
 
@@ -152,9 +157,11 @@ final class TrackHeader extends StatelessWidget {
   final FutureOr<void> Function()? onMoveUp;
   final FutureOr<void> Function()? onMoveDown;
   final FutureOr<void> Function()? onReorder;
+  final void Function(String region)? onBuildRegion;
 
   @override
   Widget build(BuildContext context) {
+    onBuildRegion?.call('header:$trackId');
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
@@ -176,13 +183,19 @@ final class TrackHeader extends StatelessWidget {
           onMoveUp: onMoveUp,
           onMoveDown: onMoveDown,
           onReorder: onReorder,
+          onBuildRegion: onBuildRegion,
         ),
       ],
     );
   }
 
   Widget _reorderSurface(BuildContext context) {
-    final badge = TrackNumberBadge(order: order, state: visualState);
+    final badge = TrackNumberBadge(
+      order: order,
+      state: visualState,
+      regionId: trackId,
+      onBuildRegion: onBuildRegion,
+    );
     final reorderIndex = this.reorderIndex;
     if (reorderIndex == null) {
       return badge;
@@ -206,6 +219,7 @@ final class MoreButton extends StatelessWidget {
     this.onMoveUp,
     this.onMoveDown,
     this.onReorder,
+    this.onBuildRegion,
     super.key,
   });
 
@@ -217,9 +231,11 @@ final class MoreButton extends StatelessWidget {
   final FutureOr<void> Function()? onMoveUp;
   final FutureOr<void> Function()? onMoveDown;
   final FutureOr<void> Function()? onReorder;
+  final void Function(String region)? onBuildRegion;
 
   @override
   Widget build(BuildContext context) {
+    onBuildRegion?.call('more:$trackId');
     return SizedBox(
       width: AppSpacing.minimumInteractiveDimension,
       height: AppSpacing.minimumInteractiveDimension,

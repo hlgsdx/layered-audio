@@ -17,19 +17,28 @@ final class TrackVolumeControl extends StatefulWidget {
   const TrackVolumeControl({
     required this.session,
     required this.trackId,
+    this.samplePeriod = const Duration(milliseconds: 250),
+    this.onBuildRegion,
     super.key,
-  });
+  }) : assert(samplePeriod >= const Duration(milliseconds: 200)),
+       assert(samplePeriod <= const Duration(milliseconds: 500));
 
   final MixSessionController session;
   final ProjectTrackId trackId;
+  final Duration samplePeriod;
+  final void Function(String region)? onBuildRegion;
 
   @override
   State<TrackVolumeControl> createState() => _TrackVolumeControlState();
 }
 
 final class _TrackVolumeControlState extends State<TrackVolumeControl> {
-  late TrackControllerState _state;
+  late _VolumePresentation _presentation;
+  _VolumePresentation? _latestPresentation;
   StreamSubscription<TrackControllerState>? _subscription;
+  Timer? _sampleTimer;
+  var _connectionEpoch = 0;
+  var _disposed = false;
 
   @override
   void initState() {
@@ -41,29 +50,45 @@ final class _TrackVolumeControlState extends State<TrackVolumeControl> {
   void didUpdateWidget(covariant TrackVolumeControl oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.session != widget.session ||
-        oldWidget.trackId != widget.trackId) {
+        oldWidget.trackId != widget.trackId ||
+        oldWidget.samplePeriod != widget.samplePeriod) {
       _disconnect();
       _connect();
     }
   }
 
   void _connect() {
-    _state = widget.session.trackState(widget.trackId);
+    final connectionEpoch = ++_connectionEpoch;
+    _validateSamplePeriod(widget.samplePeriod);
+    _presentation = _VolumePresentation.fromState(
+      widget.session.trackState(widget.trackId),
+    );
+    _latestPresentation = _presentation;
     _subscription = widget.session.trackStates(widget.trackId).listen((next) {
-      if (_state.trackVolume != next.trackVolume ||
-          _state.muted != next.muted) {
-        if (mounted) {
-          setState(() => _state = next);
-        } else {
-          _state = next;
-        }
-      } else {
-        _state = next;
+      if (_disposed || connectionEpoch != _connectionEpoch) {
+        return;
+      }
+      final presentation = _VolumePresentation.fromState(next);
+      _latestPresentation = presentation;
+      if (mounted && presentation != _presentation) {
+        setState(() => _presentation = presentation);
+      }
+    });
+    _sampleTimer = Timer.periodic(widget.samplePeriod, (_) {
+      if (_disposed || connectionEpoch != _connectionEpoch || !mounted) {
+        return;
+      }
+      final latest = _latestPresentation;
+      if (latest != null && latest != _presentation) {
+        setState(() => _presentation = latest);
       }
     });
   }
 
   void _disconnect() {
+    _connectionEpoch++;
+    _sampleTimer?.cancel();
+    _sampleTimer = null;
     final subscription = _subscription;
     _subscription = null;
     if (subscription != null) {
@@ -73,14 +98,16 @@ final class _TrackVolumeControlState extends State<TrackVolumeControl> {
 
   @override
   void dispose() {
+    _disposed = true;
     _disconnect();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final muted = _state.muted;
-    final volume = _state.trackVolume.value;
+    widget.onBuildRegion?.call('volume:${widget.trackId.value}');
+    final muted = _presentation.muted;
+    final volume = _presentation.trackVolume;
     final percent = (volume * 100).round();
     final tokens =
         Theme.of(context).extension<PlayerThemeExtension>() ??
@@ -118,15 +145,21 @@ final class _TrackVolumeControlState extends State<TrackVolumeControl> {
                 activeTrackColor: tokens.sliderActive,
                 inactiveTrackColor: tokens.sliderInactive,
               ),
-              child: Slider(
-                key: ValueKey<String>('track-volume-${widget.trackId.value}'),
-                min: 0,
-                max: 1,
-                value: volume,
-                semanticFormatterCallback: (value) =>
-                    '轨道音量 ${(value * 100).round()}%',
-                onChanged: (value) => unawaited(
-                  widget.session.setTrackVolume(widget.trackId, Volume(value)),
+              child: SizedBox(
+                height: AppSpacing.minimumInteractiveDimension,
+                child: Slider(
+                  key: ValueKey<String>('track-volume-${widget.trackId.value}'),
+                  min: 0,
+                  max: 1,
+                  value: volume,
+                  semanticFormatterCallback: (value) =>
+                      '轨道音量 ${(value * 100).round()}%',
+                  onChanged: (value) => unawaited(
+                    widget.session.setTrackVolume(
+                      widget.trackId,
+                      Volume(value),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -144,6 +177,41 @@ final class _TrackVolumeControlState extends State<TrackVolumeControl> {
           ),
         ),
       ],
+    );
+  }
+}
+
+final class _VolumePresentation {
+  const _VolumePresentation({required this.trackVolume, required this.muted});
+
+  factory _VolumePresentation.fromState(TrackControllerState state) {
+    return _VolumePresentation(
+      trackVolume: state.trackVolume.value,
+      muted: state.muted,
+    );
+  }
+
+  final double trackVolume;
+  final bool muted;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _VolumePresentation &&
+        other.trackVolume == trackVolume &&
+        other.muted == muted;
+  }
+
+  @override
+  int get hashCode => Object.hash(trackVolume, muted);
+}
+
+void _validateSamplePeriod(Duration samplePeriod) {
+  if (samplePeriod < const Duration(milliseconds: 200) ||
+      samplePeriod > const Duration(milliseconds: 500)) {
+    throw ArgumentError.value(
+      samplePeriod,
+      'samplePeriod',
+      'must be between 200 and 500 milliseconds',
     );
   }
 }

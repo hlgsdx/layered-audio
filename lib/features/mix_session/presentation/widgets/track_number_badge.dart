@@ -17,16 +17,21 @@ final class TrackNumberBadge extends StatelessWidget {
   const TrackNumberBadge({
     required this.order,
     this.state = TrackCardVisualState.normal,
+    this.regionId,
+    this.onBuildRegion,
     super.key,
   }) : assert(order >= 0);
 
   final int order;
   final TrackCardVisualState state;
+  final String? regionId;
+  final void Function(String region)? onBuildRegion;
 
   static const double size = 38;
 
   @override
   Widget build(BuildContext context) {
+    onBuildRegion?.call('badge:${regionId ?? order + 1}');
     final tokens =
         Theme.of(context).extension<PlayerThemeExtension>() ??
         const PlayerThemeExtension.dark();

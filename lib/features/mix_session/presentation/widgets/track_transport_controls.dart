@@ -18,15 +18,20 @@ final class TrackTransportControls extends StatefulWidget {
   const TrackTransportControls({
     required this.session,
     required this.trackId,
+    this.samplePeriod = const Duration(milliseconds: 250),
     this.onRetry,
+    this.onBuildRegion,
     super.key,
-  });
+  }) : assert(samplePeriod >= const Duration(milliseconds: 200)),
+       assert(samplePeriod <= const Duration(milliseconds: 500));
 
   final MixSessionController session;
   final ProjectTrackId trackId;
+  final Duration samplePeriod;
 
   /// Existing reload/import presentation flow, if the caller can provide one.
   final Future<void> Function()? onRetry;
+  final void Function(String region)? onBuildRegion;
 
   @override
   State<TrackTransportControls> createState() => _TrackTransportControlsState();
@@ -35,8 +40,12 @@ final class TrackTransportControls extends StatefulWidget {
 final class _TrackTransportControlsState extends State<TrackTransportControls> {
   static const _skipInterval = Duration(seconds: 10);
 
-  late TrackControllerState _state;
+  late _TransportPresentation _presentation;
+  _TransportPresentation? _latestPresentation;
   StreamSubscription<TrackControllerState>? _subscription;
+  Timer? _sampleTimer;
+  var _connectionEpoch = 0;
+  var _disposed = false;
 
   @override
   void initState() {
@@ -48,24 +57,45 @@ final class _TrackTransportControlsState extends State<TrackTransportControls> {
   void didUpdateWidget(covariant TrackTransportControls oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.session != widget.session ||
-        oldWidget.trackId != widget.trackId) {
+        oldWidget.trackId != widget.trackId ||
+        oldWidget.samplePeriod != widget.samplePeriod) {
       _disconnect();
       _connect();
     }
   }
 
   void _connect() {
-    _state = widget.session.trackState(widget.trackId);
+    final connectionEpoch = ++_connectionEpoch;
+    _validateSamplePeriod(widget.samplePeriod);
+    _presentation = _TransportPresentation.fromState(
+      widget.session.trackState(widget.trackId),
+    );
+    _latestPresentation = _presentation;
     _subscription = widget.session.trackStates(widget.trackId).listen((next) {
-      if (_transportPresentationChanged(_state, next) && mounted) {
-        setState(() => _state = next);
-      } else {
-        _state = next;
+      if (_disposed || connectionEpoch != _connectionEpoch) {
+        return;
+      }
+      final presentation = _TransportPresentation.fromState(next);
+      _latestPresentation = presentation;
+      if (mounted && presentation != _presentation) {
+        setState(() => _presentation = presentation);
+      }
+    });
+    _sampleTimer = Timer.periodic(widget.samplePeriod, (_) {
+      if (_disposed || connectionEpoch != _connectionEpoch || !mounted) {
+        return;
+      }
+      final latest = _latestPresentation;
+      if (latest != null && latest != _presentation) {
+        setState(() => _presentation = latest);
       }
     });
   }
 
   void _disconnect() {
+    _connectionEpoch++;
+    _sampleTimer?.cancel();
+    _sampleTimer = null;
     final subscription = _subscription;
     _subscription = null;
     if (subscription != null) {
@@ -75,21 +105,19 @@ final class _TrackTransportControlsState extends State<TrackTransportControls> {
 
   @override
   void dispose() {
+    _disposed = true;
     _disconnect();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final snapshot = _state.snapshot;
-    final loading =
-        snapshot.phase == TrackPlaybackPhase.loading ||
-        snapshot.phase == TrackPlaybackPhase.buffering;
-    final failed = snapshot.phase == TrackPlaybackPhase.failed;
-    final canSeek =
-        snapshot.duration != null && snapshot.duration! > Duration.zero;
-    final isPlaying = snapshot.countsAsPlaying;
-    final completed = snapshot.phase == TrackPlaybackPhase.completed;
+    widget.onBuildRegion?.call('transport:${widget.trackId.value}');
+    final loading = _presentation.loading;
+    final failed = _presentation.failed;
+    final canSeek = _presentation.canSeek;
+    final isPlaying = _presentation.countsAsPlaying;
+    final completed = _presentation.completed;
     final primaryLabel = completed
         ? '从头重播'
         : isPlaying
@@ -159,10 +187,10 @@ final class _TrackTransportControlsState extends State<TrackTransportControls> {
             ),
           ],
         ),
-        if (loading) _LoadingTreatment(phase: snapshot.phase),
+        if (loading) _LoadingTreatment(phase: _presentation.phase),
         if (failed)
           _FailureTreatment(
-            failure: snapshot.failure!,
+            failure: _presentation.failure!,
             onRetry: widget.onRetry,
           ),
       ],
@@ -170,7 +198,7 @@ final class _TrackTransportControlsState extends State<TrackTransportControls> {
   }
 
   Future<void> _playPause() async {
-    if (_state.snapshot.countsAsPlaying) {
+    if (_presentation.countsAsPlaying) {
       await widget.session.pauseTrack(widget.trackId);
     } else {
       await widget.session.playTrack(widget.trackId);
@@ -178,11 +206,12 @@ final class _TrackTransportControlsState extends State<TrackTransportControls> {
   }
 
   Future<void> _skip(Duration offset) async {
-    final duration = _state.snapshot.duration;
+    final duration = _presentation.duration;
     if (duration == null || duration <= Duration.zero) {
       return;
     }
-    final rawTarget = _state.snapshot.position + offset;
+    final position = _latestPresentation?.position ?? _presentation.position;
+    final rawTarget = position + offset;
     final target = rawTarget.isNegative
         ? Duration.zero
         : rawTarget > duration
@@ -299,15 +328,81 @@ final class _FailureTreatment extends StatelessWidget {
   }
 }
 
-bool _transportPresentationChanged(
-  TrackControllerState previous,
-  TrackControllerState next,
-) {
-  final oldSnapshot = previous.snapshot;
-  final newSnapshot = next.snapshot;
-  return oldSnapshot.phase != newSnapshot.phase ||
-      oldSnapshot.playRequested != newSnapshot.playRequested ||
-      oldSnapshot.duration != newSnapshot.duration ||
-      oldSnapshot.failure?.code != newSnapshot.failure?.code ||
-      oldSnapshot.failure?.userMessage != newSnapshot.failure?.userMessage;
+final class _TransportPresentation {
+  const _TransportPresentation({
+    required this.phase,
+    required this.playRequested,
+    required this.position,
+    required this.duration,
+    required this.failureCode,
+    required this.failureMessage,
+    required this.failureMetadata,
+    required this.failure,
+  });
+
+  factory _TransportPresentation.fromState(TrackControllerState state) {
+    final snapshot = state.snapshot;
+    final failure = snapshot.failure;
+    return _TransportPresentation(
+      phase: snapshot.phase,
+      playRequested: snapshot.playRequested,
+      position: snapshot.position,
+      duration: snapshot.duration,
+      failureCode: failure?.code,
+      failureMessage: failure?.userMessage,
+      failureMetadata: failure?.diagnosticMetadata.toString(),
+      failure: failure,
+    );
+  }
+
+  final TrackPlaybackPhase phase;
+  final bool playRequested;
+  final Duration position;
+  final Duration? duration;
+  final ApplicationFailureCode? failureCode;
+  final String? failureMessage;
+  final String? failureMetadata;
+  final ApplicationFailure? failure;
+
+  bool get loading =>
+      phase == TrackPlaybackPhase.loading ||
+      phase == TrackPlaybackPhase.buffering;
+  bool get failed => phase == TrackPlaybackPhase.failed;
+  bool get canSeek => duration != null && duration! > Duration.zero;
+  bool get countsAsPlaying =>
+      phase == TrackPlaybackPhase.playing ||
+      (phase == TrackPlaybackPhase.buffering && playRequested);
+  bool get completed => phase == TrackPlaybackPhase.completed;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _TransportPresentation &&
+        other.phase == phase &&
+        other.playRequested == playRequested &&
+        other.duration == duration &&
+        other.failureCode == failureCode &&
+        other.failureMessage == failureMessage &&
+        other.failureMetadata == failureMetadata;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    phase,
+    playRequested,
+    duration,
+    failureCode,
+    failureMessage,
+    failureMetadata,
+  );
+}
+
+void _validateSamplePeriod(Duration samplePeriod) {
+  if (samplePeriod < const Duration(milliseconds: 200) ||
+      samplePeriod > const Duration(milliseconds: 500)) {
+    throw ArgumentError.value(
+      samplePeriod,
+      'samplePeriod',
+      'must be between 200 and 500 milliseconds',
+    );
+  }
 }

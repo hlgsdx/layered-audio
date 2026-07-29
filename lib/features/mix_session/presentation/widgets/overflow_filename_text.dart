@@ -12,12 +12,16 @@ import 'package:layered_audio/core/ids/validated_ids.dart';
 final class OverflowFilenameCoordinator extends ChangeNotifier {
   ProjectTrackId? _activeId;
   bool _listScrolling = false;
+  var _disposed = false;
 
   ProjectTrackId? get activeId => _activeId;
 
   bool get listScrolling => _listScrolling;
 
   void activate(ProjectTrackId id) {
+    if (_disposed) {
+      return;
+    }
     if (_activeId == id) {
       return;
     }
@@ -26,6 +30,9 @@ final class OverflowFilenameCoordinator extends ChangeNotifier {
   }
 
   void clear() {
+    if (_disposed) {
+      return;
+    }
     if (_activeId == null) {
       return;
     }
@@ -34,11 +41,20 @@ final class OverflowFilenameCoordinator extends ChangeNotifier {
   }
 
   void setListScrolling(bool scrolling) {
+    if (_disposed) {
+      return;
+    }
     if (_listScrolling == scrolling) {
       return;
     }
     _listScrolling = scrolling;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }
 
@@ -95,6 +111,7 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
   bool _motionStarted = false;
   bool _motionFinished = false;
   bool _motionDisabled = false;
+  int _buildCount = 0;
 
   double get debugMeasuredWidth => _textWidth;
 
@@ -111,6 +128,8 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
   bool get debugStartTimerActive => _startTimer != null;
 
   bool get debugHasTicker => _animationController != null;
+
+  int get debugBuildCount => _buildCount;
 
   @override
   void initState() {
@@ -144,12 +163,16 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
     _startTimer?.cancel();
     _startTimer = null;
     widget.coordinator.removeListener(_handleCoordinatorChanged);
+    if (widget.coordinator.activeId == widget.trackId) {
+      widget.coordinator.clear();
+    }
     _disposeAnimationController();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    _buildCount++;
     final defaultStyle = DefaultTextStyle.of(context).style;
     final style = defaultStyle.merge(widget.style);
     final disabled = _motionPreference(context);
@@ -174,7 +197,6 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
         );
         _queueLayoutUpdate(layout);
 
-        final offset = _offset.clamp(0.0, layout.maxOffset).toDouble();
         final textHeight = painter.height;
         // `ClipRect` receives the tight viewport constraint from `SizedBox`.
         // Its child must explicitly escape that constraint; otherwise the Text
@@ -193,19 +215,32 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
             style: style,
           ),
         );
-        final viewport = SizedBox(
-          width: availableWidth,
-          height: textHeight,
-          child: ClipRect(
-            child: OverflowBox(
-              alignment: Alignment.centerLeft,
-              minWidth: layout.textWidth,
-              maxWidth: layout.textWidth,
-              minHeight: textHeight,
-              maxHeight: textHeight,
-              child: Transform.translate(
-                offset: Offset(-offset, 0),
-                child: text,
+        final animation =
+            _animationController ?? const AlwaysStoppedAnimation<double>(0);
+        final viewport = RepaintBoundary(
+          child: SizedBox(
+            width: availableWidth,
+            height: textHeight,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                minWidth: layout.textWidth,
+                maxWidth: layout.textWidth,
+                minHeight: textHeight,
+                maxHeight: textHeight,
+                child: AnimatedBuilder(
+                  animation: animation,
+                  child: text,
+                  builder: (context, child) {
+                    final animatedOffset = animation.value
+                        .clamp(0.0, layout.maxOffset)
+                        .toDouble();
+                    return Transform.translate(
+                      offset: Offset(-animatedOffset, 0),
+                      child: child,
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -215,6 +250,10 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
           container: true,
           label: widget.filename,
           value: layout.maxOffset > 0 ? '文件名已裁剪' : null,
+          hint: disabled ? '点击查看完整文件名' : null,
+          onTap: disabled
+              ? () => widget.onShowFullName?.call(widget.filename)
+              : null,
           child: Tooltip(
             message: widget.filename,
             child: GestureDetector(
@@ -350,7 +389,13 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
     final controller = _animationController ??= _createAnimationController();
     controller.value = _offset.clamp(0.0, _maxOffset).toDouble();
     _motionStarted = true;
+    if (mounted) {
+      setState(() {});
+    }
     widget.onMotionStarted?.call();
+    if (!mounted || _animationController != controller) {
+      return;
+    }
     unawaited(_animateToEnd(controller));
   }
 
@@ -385,7 +430,6 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
     if (_offset >= _maxOffset - 0.5) {
       _offset = _maxOffset;
       _motionFinished = true;
-      setState(() {});
     }
   }
 
@@ -399,7 +443,7 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
       if ((next - _offset).abs() < 0.01) {
         return;
       }
-      setState(() => _offset = next);
+      _offset = next;
     });
     return controller;
   }

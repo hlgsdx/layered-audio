@@ -15,6 +15,7 @@ final class ProjectStatusBar extends StatelessWidget {
     required this.trackCount,
     required this.playingCount,
     this.onImport,
+    this.onBuildRegion,
     super.key,
   }) : assert(trackCount >= 0),
        assert(playingCount >= 0),
@@ -25,9 +26,11 @@ final class ProjectStatusBar extends StatelessWidget {
   final int trackCount;
   final int playingCount;
   final FutureOr<void> Function()? onImport;
+  final void Function(String region)? onBuildRegion;
 
   @override
   Widget build(BuildContext context) {
+    onBuildRegion?.call('status');
     final playerTheme =
         Theme.of(context).extension<PlayerThemeExtension>() ??
         const PlayerThemeExtension.dark();
@@ -44,36 +47,51 @@ final class ProjectStatusBar extends StatelessWidget {
           semanticLabel: '音频状态',
         ),
         const SizedBox(width: AppSpacing.xSmall),
-        Text('$trackCount 条轨道', style: textTheme.labelLarge),
+        Semantics(
+          label: '轨道总数',
+          value: '$trackCount',
+          child: Text('$trackCount 条轨道', style: textTheme.labelLarge),
+        ),
         Text('·', style: textTheme.labelLarge),
-        Text(
-          '$playingCount 正在播放',
-          style: textTheme.labelLarge?.copyWith(
-            color: playerTheme.statusActive,
+        Semantics(
+          label: '播放中轨道',
+          value: '$playingCount',
+          child: Text(
+            '$playingCount 正在播放',
+            style: textTheme.labelLarge?.copyWith(
+              color: playerTheme.statusActive,
+            ),
           ),
         ),
       ],
     );
+    final importEnabled = onImport != null;
+    void invokeImport() {
+      final result = onImport?.call();
+      if (result is Future<void>) {
+        unawaited(result);
+      }
+    }
+
     final importButton = Semantics(
+      container: true,
       button: true,
+      enabled: importEnabled,
       label: '导入音频',
-      enabled: onImport != null,
-      child: OutlinedButton.icon(
-        key: importButtonKey,
-        onPressed: onImport == null
-            ? null
-            : () {
-                final result = onImport!();
-                if (result is Future<void>) {
-                  unawaited(result);
-                }
-              },
-        icon: const Icon(Icons.library_add_outlined, size: 18),
-        label: const Text('导入音频'),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          side: const BorderSide(color: AppColors.primaryMuted),
-          shape: const RoundedRectangleBorder(borderRadius: AppRadii.capsule),
+      value: importEnabled ? '可用' : '不可用',
+      hint: importEnabled ? '选择本地音频文件' : '当前不可用',
+      onTap: importEnabled ? invokeImport : null,
+      child: ExcludeSemantics(
+        child: OutlinedButton.icon(
+          key: importButtonKey,
+          onPressed: importEnabled ? invokeImport : null,
+          icon: const Icon(Icons.library_add_outlined, size: 18),
+          label: const Text('导入音频'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.primary,
+            side: const BorderSide(color: AppColors.primaryMuted),
+            shape: const RoundedRectangleBorder(borderRadius: AppRadii.capsule),
+          ),
         ),
       ),
     );

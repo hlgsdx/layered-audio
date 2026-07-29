@@ -19,6 +19,7 @@ final class MasterControlDock extends StatelessWidget {
   const MasterControlDock({
     required this.session,
     this.showStopAction = false,
+    this.onBuildRegion,
     super.key,
   });
 
@@ -27,17 +28,24 @@ final class MasterControlDock extends StatelessWidget {
   /// Stop is intentionally opt-in and rendered in secondary overflow, never as
   /// a peer of the aggregate play/pause primary action.
   final bool showStopAction;
+  final void Function(String region)? onBuildRegion;
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<MixSessionState>(
-      stream: session.states,
-      initialData: session.state,
+    final aggregateStates = session.states
+        .map(_MasterControlDockState.fromSessionState)
+        .distinct();
+    return StreamBuilder<_MasterControlDockState>(
+      stream: aggregateStates,
+      initialData: _MasterControlDockState.fromSessionState(session.state),
       builder: (context, snapshot) {
-        final state = snapshot.data ?? session.state;
+        final state =
+            snapshot.data ??
+            _MasterControlDockState.fromSessionState(session.state);
         return _MasterControlDockContents(
           state: state,
           showStopAction: showStopAction,
+          onBuildRegion: onBuildRegion,
           onPlayPause: () => unawaited(
             _isAggregatePlaying(state.masterPlaybackState)
                 ? session.pauseAll()
@@ -59,16 +67,19 @@ final class _MasterControlDockContents extends StatelessWidget {
     required this.onPlayPause,
     required this.onStop,
     required this.onSetVolume,
+    this.onBuildRegion,
   });
 
-  final MixSessionState state;
+  final _MasterControlDockState state;
   final bool showStopAction;
   final VoidCallback onPlayPause;
   final VoidCallback? onStop;
   final ValueChanged<double> onSetVolume;
+  final void Function(String region)? onBuildRegion;
 
   @override
   Widget build(BuildContext context) {
+    onBuildRegion?.call('dock');
     return Material(
       color: Colors.transparent,
       child: DecoratedBox(
@@ -108,9 +119,12 @@ final class _MasterControlDockContents extends StatelessWidget {
       children: <Widget>[
         _primaryControl(context),
         const SizedBox(width: AppSpacing.small),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 72),
-          child: _stateText(context),
+        Flexible(
+          flex: 0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 72),
+            child: _stateText(context),
+          ),
         ),
         const SizedBox(width: AppSpacing.small),
         _volumeIcon(context),
@@ -125,10 +139,15 @@ final class _MasterControlDockContents extends StatelessWidget {
 
   Widget _primaryControl(BuildContext context) {
     final playing = _isAggregatePlaying(state.masterPlaybackState);
+    final status = masterPlaybackStateLabel(state.masterPlaybackState);
     final label = playing ? '暂停全部轨道' : '播放全部轨道';
+    final counts = '${state.playingCount} / ${state.trackCount}';
     return Semantics(
       button: true,
+      enabled: true,
       label: label,
+      value: '状态：$status，播放中 $counts 条轨道',
+      hint: playing ? '激活以暂停全部轨道' : '激活以播放全部轨道',
       child: IconButton.filled(
         key: const ValueKey<String>('aggregate-play-pause'),
         onPressed: onPlayPause,
@@ -147,10 +166,11 @@ final class _MasterControlDockContents extends StatelessWidget {
 
   Widget _stateText(BuildContext context) {
     final status = masterPlaybackStateLabel(state.masterPlaybackState);
-    final counts = '${state.playingCount} / ${state.trackStates.length}';
+    final counts = '${state.playingCount} / ${state.trackCount}';
     return Semantics(
       container: true,
-      label: '混音状态：$status，播放中 $counts 条轨道',
+      label: '混音状态',
+      value: '状态：$status，播放中 $counts 条轨道',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -180,11 +200,10 @@ final class _MasterControlDockContents extends StatelessWidget {
   Widget _volumeIcon(BuildContext context) {
     final volume = state.masterVolume.value;
     final percent = (volume * 100).round();
-    final icon = volume == 0
-        ? Icons.volume_off_outlined
-        : Icons.volume_up_outlined;
+    final muted = volume == 0;
+    final icon = muted ? Icons.volume_off_outlined : Icons.volume_up_outlined;
     return Semantics(
-      label: '主音量 $percent%',
+      label: muted ? '主音量，已静音 0%' : '主音量 $percent%',
       child: Icon(icon, size: 20, color: AppColors.textSecondary),
     );
   }
@@ -192,27 +211,42 @@ final class _MasterControlDockContents extends StatelessWidget {
   Widget _volumeSlider(BuildContext context) {
     final volume = state.masterVolume.value;
     final percent = (volume * 100).round();
-    return Slider(
-      key: const ValueKey<String>('master-volume'),
-      min: 0,
-      max: 1,
-      value: volume,
-      label: '主音量 $percent%',
-      onChanged: onSetVolume,
+    return Semantics(
+      label: '主音量',
+      hint: '使用滑块调整主音量',
+      child: SizedBox(
+        height: AppSpacing.minimumInteractiveDimension,
+        child: Slider(
+          key: const ValueKey<String>('master-volume'),
+          min: 0,
+          max: 1,
+          value: volume,
+          label: '主音量 $percent%',
+          semanticFormatterCallback: (value) {
+            final percent = (value * 100).round();
+            return value == 0 ? '主音量，已静音 0%' : '主音量 $percent%';
+          },
+          onChanged: onSetVolume,
+        ),
+      ),
     );
   }
 
   Widget _volumePercentage(BuildContext context) {
     final percent = (state.masterVolume.value * 100).round();
-    return SizedBox(
-      width: 42,
-      child: Text(
-        '$percent%',
-        key: const ValueKey<String>('master-volume-percentage'),
-        textAlign: TextAlign.end,
-        maxLines: 1,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          fontFeatures: AppTypography.tabularFigures,
+    return Semantics(
+      label: '主音量当前值',
+      value: '$percent%',
+      child: SizedBox(
+        width: 42,
+        child: Text(
+          '$percent%',
+          key: const ValueKey<String>('master-volume-percentage'),
+          textAlign: TextAlign.end,
+          maxLines: 1,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            fontFeatures: AppTypography.tabularFigures,
+          ),
         ),
       ),
     );
@@ -237,6 +271,42 @@ final class _MasterControlDockContents extends StatelessWidget {
       ],
     );
   }
+}
+
+final class _MasterControlDockState {
+  const _MasterControlDockState({
+    required this.masterPlaybackState,
+    required this.playingCount,
+    required this.trackCount,
+    required this.masterVolume,
+  });
+
+  factory _MasterControlDockState.fromSessionState(MixSessionState state) {
+    return _MasterControlDockState(
+      masterPlaybackState: state.masterPlaybackState,
+      playingCount: state.playingCount,
+      trackCount: state.trackStates.length,
+      masterVolume: state.masterVolume,
+    );
+  }
+
+  final MasterPlaybackState masterPlaybackState;
+  final int playingCount;
+  final int trackCount;
+  final Volume masterVolume;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _MasterControlDockState &&
+        other.masterPlaybackState == masterPlaybackState &&
+        other.playingCount == playingCount &&
+        other.trackCount == trackCount &&
+        other.masterVolume == masterVolume;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(masterPlaybackState, playingCount, trackCount, masterVolume);
 }
 
 bool _isAggregatePlaying(MasterPlaybackState state) =>

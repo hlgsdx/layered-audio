@@ -30,6 +30,7 @@ final class CurrentProjectPlayerPage extends StatefulWidget {
     required this.tracks,
     this.capabilities = PlatformCapabilities.native,
     this.assets = const <MediaAssetId, MediaAsset>{},
+    this.onSettingsPressed,
     this.onRenameProject,
     this.onImport,
     this.onRemoveTrack,
@@ -46,6 +47,7 @@ final class CurrentProjectPlayerPage extends StatefulWidget {
   final List<ProjectTrack> tracks;
   final PlatformCapabilities capabilities;
   final Map<MediaAssetId, MediaAsset> assets;
+  final VoidCallback? onSettingsPressed;
   final Future<void> Function(String title)? onRenameProject;
   final Future<void> Function()? onImport;
   final Future<void> Function(ProjectTrack track)? onRemoveTrack;
@@ -79,6 +81,8 @@ final class _CurrentProjectPlayerPageState
       header: PlayerHeader(
         projectTitle: widget.project.title,
         onMenuPressed: () => _showProjectMenu(context),
+        onSettingsPressed: widget.onSettingsPressed,
+        onBuildRegion: widget.onBuildRegion,
       ),
       statusBar: Column(
         mainAxisSize: MainAxisSize.min,
@@ -107,7 +111,10 @@ final class _CurrentProjectPlayerPageState
         onReorderTracks: widget.onReorderTracks,
         onBuildRegion: widget.onBuildRegion,
       ),
-      masterControlDock: MasterControlDock(session: widget.session),
+      masterControlDock: MasterControlDock(
+        session: widget.session,
+        onBuildRegion: widget.onBuildRegion,
+      ),
     );
   }
 
@@ -178,15 +185,16 @@ final class _CurrentProjectPlayerPageState
       ),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
-    if (title != null && title.trim().isNotEmpty) {
-      await widget.onRenameProject?.call(title.trim());
+    if (!mounted || title == null || title.trim().isEmpty) {
+      return;
     }
+    await widget.onRenameProject?.call(title.trim());
   }
 }
 
 enum _ProjectAction { rename, cleanup, stop }
 
-final class _ProjectStatusRegion extends StatelessWidget {
+final class _ProjectStatusRegion extends StatefulWidget {
   const _ProjectStatusRegion({
     required this.session,
     required this.trackCount,
@@ -200,18 +208,63 @@ final class _ProjectStatusRegion extends StatelessWidget {
   final void Function(String region)? onBuildRegion;
 
   @override
+  State<_ProjectStatusRegion> createState() => _ProjectStatusRegionState();
+}
+
+final class _ProjectStatusRegionState extends State<_ProjectStatusRegion> {
+  late int _playingCount;
+  StreamSubscription<int>? _subscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _playingCount = widget.session.state.playingCount;
+    _connect();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProjectStatusRegion oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session) {
+      _disconnect();
+      _playingCount = widget.session.state.playingCount;
+      _connect();
+    }
+  }
+
+  void _connect() {
+    _subscription = widget.session.states
+        .map((state) => state.playingCount)
+        .distinct()
+        .listen((next) {
+          if (!mounted || next == _playingCount) {
+            return;
+          }
+          setState(() => _playingCount = next);
+        });
+  }
+
+  void _disconnect() {
+    final subscription = _subscription;
+    _subscription = null;
+    if (subscription != null) {
+      unawaited(subscription.cancel());
+    }
+  }
+
+  @override
+  void dispose() {
+    _disconnect();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return StreamBuilder<MixSessionState>(
-      stream: session.states,
-      initialData: session.state,
-      builder: (context, snapshot) {
-        onBuildRegion?.call('status');
-        return ProjectStatusBar(
-          trackCount: trackCount,
-          playingCount: (snapshot.data ?? session.state).playingCount,
-          onImport: onImport,
-        );
-      },
+    return ProjectStatusBar(
+      trackCount: widget.trackCount,
+      playingCount: _playingCount,
+      onImport: widget.onImport,
+      onBuildRegion: widget.onBuildRegion,
     );
   }
 }
@@ -470,19 +523,25 @@ final class _ProjectTrackCardState extends State<_ProjectTrackCard> {
         trackId: widget.track.id,
         coordinator: widget.filenameCoordinator,
         style: Theme.of(context).textTheme.titleMedium,
+        onMotionStarted: () => widget.onBuildRegion?.call(
+          'filename-motion:${widget.track.id.value}',
+        ),
       ),
       progress: TrackProgressControl(
         session: widget.session,
         trackId: widget.track.id,
+        onBuildRegion: widget.onBuildRegion,
       ),
       transport: TrackTransportControls(
         session: widget.session,
         trackId: widget.track.id,
         onRetry: widget.onReload,
+        onBuildRegion: widget.onBuildRegion,
       ),
       volume: TrackVolumeControl(
         session: widget.session,
         trackId: widget.track.id,
+        onBuildRegion: widget.onBuildRegion,
       ),
       onReload: widget.onReload,
       onRemove: widget.onRemove,
@@ -491,6 +550,7 @@ final class _ProjectTrackCardState extends State<_ProjectTrackCard> {
       reorderIndex: widget.reorderIndex,
       onMoveUp: widget.onMoveUp,
       onMoveDown: widget.onMoveDown,
+      onBuildRegion: widget.onBuildRegion,
     );
   }
 
@@ -522,6 +582,7 @@ bool _cardIdentityChanged(
   TrackControllerState next,
 ) {
   return previous.snapshot.phase != next.snapshot.phase ||
+      previous.snapshot.playRequested != next.snapshot.playRequested ||
       previous.snapshot.failure?.code != next.snapshot.failure?.code;
 }
 

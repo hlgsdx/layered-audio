@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:layered_audio/app/theme/app_spacing.dart';
 import 'package:layered_audio/app/theme/player_theme_extension.dart';
 import 'package:layered_audio/core/ids/validated_ids.dart';
 import 'package:layered_audio/features/mix_session/application/mix_session_controller.dart';
@@ -15,6 +16,7 @@ final class TrackProgressControl extends StatefulWidget {
     required this.session,
     required this.trackId,
     this.samplePeriod = const Duration(milliseconds: 250),
+    this.onBuildRegion,
     super.key,
   }) : assert(samplePeriod >= const Duration(milliseconds: 200)),
        assert(samplePeriod <= const Duration(milliseconds: 500));
@@ -22,17 +24,20 @@ final class TrackProgressControl extends StatefulWidget {
   final MixSessionController session;
   final ProjectTrackId trackId;
   final Duration samplePeriod;
+  final void Function(String region)? onBuildRegion;
 
   @override
   State<TrackProgressControl> createState() => _TrackProgressControlState();
 }
 
 final class _TrackProgressControlState extends State<TrackProgressControl> {
-  late TrackControllerState _sampledState;
-  TrackControllerState? _latestState;
+  late _ProgressPresentation _sampledPresentation;
+  _ProgressPresentation? _latestPresentation;
   StreamSubscription<TrackControllerState>? _subscription;
   Timer? _sampleTimer;
   double? _dragMilliseconds;
+  var _connectionEpoch = 0;
+  var _disposed = false;
 
   @override
   void initState() {
@@ -44,7 +49,8 @@ final class _TrackProgressControlState extends State<TrackProgressControl> {
   void didUpdateWidget(covariant TrackProgressControl oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.session != widget.session ||
-        oldWidget.trackId != widget.trackId) {
+        oldWidget.trackId != widget.trackId ||
+        oldWidget.samplePeriod != widget.samplePeriod) {
       _dragMilliseconds = null;
       _disconnect();
       _connect();
@@ -52,19 +58,31 @@ final class _TrackProgressControlState extends State<TrackProgressControl> {
   }
 
   void _connect() {
-    _sampledState = widget.session.trackState(widget.trackId);
+    final connectionEpoch = ++_connectionEpoch;
+    _validateSamplePeriod(widget.samplePeriod);
+    _sampledPresentation = _ProgressPresentation.fromState(
+      widget.session.trackState(widget.trackId),
+    );
+    _latestPresentation = _sampledPresentation;
     _subscription = widget.session.trackStates(widget.trackId).listen((state) {
-      _latestState = state;
+      if (_disposed || connectionEpoch != _connectionEpoch) {
+        return;
+      }
+      _latestPresentation = _ProgressPresentation.fromState(state);
     });
     _sampleTimer = Timer.periodic(widget.samplePeriod, (_) {
-      final latest = _latestState;
-      if (latest != null && mounted) {
-        setState(() => _sampledState = latest);
+      if (_disposed || connectionEpoch != _connectionEpoch || !mounted) {
+        return;
+      }
+      final latest = _latestPresentation;
+      if (latest != null && latest != _sampledPresentation) {
+        setState(() => _sampledPresentation = latest);
       }
     });
   }
 
   void _disconnect() {
+    _connectionEpoch++;
     _sampleTimer?.cancel();
     _sampleTimer = null;
     final subscription = _subscription;
@@ -76,17 +94,18 @@ final class _TrackProgressControlState extends State<TrackProgressControl> {
 
   @override
   void dispose() {
+    _disposed = true;
     _disconnect();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final snapshot = _sampledState.snapshot;
-    final duration = snapshot.duration;
+    widget.onBuildRegion?.call('progress:${widget.trackId.value}');
+    final duration = _sampledPresentation.duration;
     final canSeek = duration != null && duration > Duration.zero;
     final position = _dragMilliseconds == null
-        ? snapshot.position
+        ? _sampledPresentation.position
         : Duration(milliseconds: _dragMilliseconds!.round());
     final visiblePosition = canSeek ? _clamp(position, duration) : position;
     final tokens =
@@ -94,31 +113,40 @@ final class _TrackProgressControlState extends State<TrackProgressControl> {
         const PlayerThemeExtension.dark();
 
     final slider = canSeek
-        ? SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 2,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
-              activeTrackColor: tokens.sliderActive,
-              inactiveTrackColor: tokens.sliderInactive,
-            ),
-            child: Slider(
-              key: ValueKey<String>('track-seek-${widget.trackId.value}'),
-              min: 0,
-              max: duration.inMilliseconds.toDouble(),
-              value: visiblePosition.inMilliseconds
-                  .clamp(0, duration.inMilliseconds)
-                  .toDouble(),
-              semanticFormatterCallback: (value) =>
-                  '播放位置 ${_formatDuration(Duration(milliseconds: value.round()))}',
-              onChanged: (value) {
-                setState(() => _dragMilliseconds = value);
-              },
-              onChangeEnd: (value) {
-                final target = Duration(milliseconds: value.round());
-                setState(() => _dragMilliseconds = null);
-                unawaited(widget.session.seekTrack(widget.trackId, target));
-              },
+        ? SizedBox(
+            height: AppSpacing.minimumInteractiveDimension,
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 2,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+                activeTrackColor: tokens.sliderActive,
+                inactiveTrackColor: tokens.sliderInactive,
+              ),
+              child: Slider(
+                key: ValueKey<String>('track-seek-${widget.trackId.value}'),
+                min: 0,
+                max: duration.inMilliseconds.toDouble(),
+                value: visiblePosition.inMilliseconds
+                    .clamp(0, duration.inMilliseconds)
+                    .toDouble(),
+                semanticFormatterCallback: (value) =>
+                    '播放位置 ${_formatDuration(Duration(milliseconds: value.round()))}',
+                onChanged: (value) {
+                  if (_disposed || !mounted) {
+                    return;
+                  }
+                  setState(() => _dragMilliseconds = value);
+                },
+                onChangeEnd: (value) {
+                  if (_disposed || !mounted) {
+                    return;
+                  }
+                  final target = Duration(milliseconds: value.round());
+                  setState(() => _dragMilliseconds = null);
+                  unawaited(widget.session.seekTrack(widget.trackId, target));
+                },
+              ),
             ),
           )
         : _UnknownProgressTrack(color: tokens.sliderInactive);
@@ -220,4 +248,40 @@ String _formatDuration(Duration duration) {
   final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
   final hours = duration.inHours;
   return hours == 0 ? '$minutes:$seconds' : '$hours:$minutes:$seconds';
+}
+
+final class _ProgressPresentation {
+  const _ProgressPresentation({required this.position, required this.duration});
+
+  factory _ProgressPresentation.fromState(TrackControllerState state) {
+    final snapshot = state.snapshot;
+    return _ProgressPresentation(
+      position: snapshot.position,
+      duration: snapshot.duration,
+    );
+  }
+
+  final Duration position;
+  final Duration? duration;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _ProgressPresentation &&
+        other.position == position &&
+        other.duration == duration;
+  }
+
+  @override
+  int get hashCode => Object.hash(position, duration);
+}
+
+void _validateSamplePeriod(Duration samplePeriod) {
+  if (samplePeriod < const Duration(milliseconds: 200) ||
+      samplePeriod > const Duration(milliseconds: 500)) {
+    throw ArgumentError.value(
+      samplePeriod,
+      'samplePeriod',
+      'must be between 200 and 500 milliseconds',
+    );
+  }
 }

@@ -12,6 +12,7 @@ final class PlayerHeader extends StatelessWidget {
     required this.projectTitle,
     required this.onMenuPressed,
     this.onSettingsPressed,
+    this.onBuildRegion,
     super.key,
   });
 
@@ -29,8 +30,12 @@ final class PlayerHeader extends StatelessWidget {
   /// Settings are intentionally absent when no functional action is supplied.
   final VoidCallback? onSettingsPressed;
 
+  /// Optional presentation-only rebuild instrumentation.
+  final void Function(String region)? onBuildRegion;
+
   @override
   Widget build(BuildContext context) {
+    onBuildRegion?.call('header');
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
       container: true,
@@ -49,7 +54,10 @@ final class PlayerHeader extends StatelessWidget {
             children: <Widget>[
               Semantics(
                 button: true,
+                enabled: true,
                 label: '项目操作',
+                value: '可用',
+                hint: '打开项目操作菜单',
                 child: IconButton(
                   key: menuButtonKey,
                   tooltip: '项目操作',
@@ -59,34 +67,37 @@ final class PlayerHeader extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.small),
               Expanded(
-                child: Tooltip(
-                  message: projectTitle,
-                  child: Semantics(
-                    label: '当前项目：$projectTitle',
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          '叠声',
-                          key: titleKey,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.titleLarge?.copyWith(
-                            color: AppColors.textPrimary,
+                child: Semantics(
+                  label: '当前项目：$projectTitle',
+                  value: projectTitle,
+                  child: Tooltip(
+                    message: projectTitle,
+                    child: ExcludeSemantics(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '叠声',
+                            key: titleKey,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleLarge?.copyWith(
+                              color: AppColors.textPrimary,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          projectTitle,
-                          key: subtitleKey,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
+                          const SizedBox(height: 2),
+                          Text(
+                            projectTitle,
+                            key: subtitleKey,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -95,7 +106,10 @@ final class PlayerHeader extends StatelessWidget {
               if (onSettingsPressed case final callback?)
                 Semantics(
                   button: true,
+                  enabled: true,
                   label: '设置',
+                  value: '可用',
+                  hint: '打开设置',
                   child: IconButton(
                     key: settingsButtonKey,
                     tooltip: '设置',
