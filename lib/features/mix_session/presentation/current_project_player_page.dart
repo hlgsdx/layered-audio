@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:layered_audio/app/theme/app_spacing.dart';
 import 'package:layered_audio/core/errors/application_failure.dart';
 import 'package:layered_audio/core/ids/validated_ids.dart';
 import 'package:layered_audio/features/media_library/domain/media_models.dart';
@@ -9,6 +10,7 @@ import 'package:layered_audio/features/mix_session/application/track_controller.
 import 'package:layered_audio/features/mix_session/domain/player_contracts.dart';
 import 'package:layered_audio/features/mix_session/domain/session_state.dart';
 import 'package:layered_audio/features/mix_session/domain/value_objects.dart';
+import 'package:layered_audio/features/mix_session/presentation/widgets/player_shell.dart';
 
 /// 当前项目播放器页面的依赖；项目浏览、持久化和导入由调用方应用服务提供。
 final class CurrentProjectPlayerPage extends StatelessWidget {
@@ -46,64 +48,34 @@ final class CurrentProjectPlayerPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     onBuildRegion?.call('page');
-    return Scaffold(
+    return PlayerShell(
       key: const ValueKey<String>('current-project-player-page'),
-      appBar: AppBar(
-        title: Text(project.title),
-        actions: <Widget>[
-          IconButton(
-            key: const ValueKey<String>('rename-current-project'),
-            onPressed: onRenameProject == null
-                ? null
-                : () => _showRenameDialog(context),
-            tooltip: '重命名当前项目',
-            icon: const Icon(Icons.edit_outlined),
-          ),
-          IconButton(
-            key: const ValueKey<String>('cleanup-unused-media'),
-            onPressed: onCleanupUnusedMedia == null
-                ? null
-                : () => unawaited(onCleanupUnusedMedia!()),
-            tooltip: '清理未使用媒体',
-            icon: const Icon(Icons.delete_sweep_outlined),
-          ),
-        ],
+      header: _StructuralPlayerHeader(
+        projectTitle: project.title,
+        onRenameProject: onRenameProject == null
+            ? null
+            : () => _showRenameDialog(context),
+        onCleanupUnusedMedia: onCleanupUnusedMedia == null
+            ? null
+            : () => unawaited(onCleanupUnusedMedia!()),
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final desktop = constraints.maxWidth >= 840;
-          final content = _PlayerContent(
-            session: session,
-            project: project,
-            tracks: tracks,
-            capabilities: capabilities,
-            assets: assets,
-            onImport: onImport,
-            onRemoveTrack: onRemoveTrack,
-            onReloadTrack: onReloadTrack,
-            onKeepTrackPaused: onKeepTrackPaused,
-            onReorderTracks: onReorderTracks,
-            onBuildRegion: onBuildRegion,
-          );
-          if (!desktop) {
-            return SizedBox.expand(child: content);
-          }
-          return SizedBox.expand(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                SizedBox(
-                  width: 220,
-                  child: _DesktopSidebar(onImport: onImport),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: content),
-              ],
-            ),
-          );
-        },
+      statusBar: _StructuralProjectStatus(
+        trackCount: tracks.length,
+        capabilities: capabilities,
+        onImport: onImport,
+        onBuildRegion: onBuildRegion,
       ),
-      bottomNavigationBar: _AggregateControlBar(
+      trackList: _ReorderableTrackList(
+        session: session,
+        tracks: tracks,
+        assets: assets,
+        onRemoveTrack: onRemoveTrack,
+        onReloadTrack: onReloadTrack,
+        onKeepTrackPaused: onKeepTrackPaused,
+        onReorderTracks: onReorderTracks,
+        onBuildRegion: onBuildRegion,
+      ),
+      masterControlDock: _AggregateControlBar(
         session: session,
         onBuildRegion: onBuildRegion,
       ),
@@ -141,82 +113,126 @@ final class CurrentProjectPlayerPage extends StatelessWidget {
   }
 }
 
-/// 项目标题、导入入口和有序轨道区域组成的主内容。
-final class _PlayerContent extends StatelessWidget {
-  const _PlayerContent({
-    required this.session,
-    required this.project,
-    required this.tracks,
+/// Section 2 retains the existing project actions while moving them into the
+/// shared shell. The final product header and secondary-action arrangement are
+/// intentionally introduced in Section 3.
+final class _StructuralPlayerHeader extends StatelessWidget {
+  const _StructuralPlayerHeader({
+    required this.projectTitle,
+    this.onRenameProject,
+    this.onCleanupUnusedMedia,
+  });
+
+  final String projectTitle;
+  final VoidCallback? onRenameProject;
+  final VoidCallback? onCleanupUnusedMedia;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.pageHorizontal,
+        AppSpacing.large,
+        AppSpacing.small,
+        AppSpacing.small,
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              projectTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          IconButton(
+            key: const ValueKey<String>('rename-current-project'),
+            onPressed: onRenameProject,
+            tooltip: '重命名当前项目',
+            icon: const Icon(Icons.edit_outlined),
+          ),
+          IconButton(
+            key: const ValueKey<String>('cleanup-unused-media'),
+            onPressed: onCleanupUnusedMedia,
+            tooltip: '清理未使用媒体',
+            icon: const Icon(Icons.delete_sweep_outlined),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Section 2 preserves the import and capability boundary in a structural
+/// status slot. Its final status semantics and visuals belong to Section 3.
+final class _StructuralProjectStatus extends StatelessWidget {
+  const _StructuralProjectStatus({
+    required this.trackCount,
     required this.capabilities,
-    required this.assets,
     this.onImport,
-    this.onRemoveTrack,
-    this.onReorderTracks,
-    this.onReloadTrack,
-    this.onKeepTrackPaused,
     this.onBuildRegion,
   });
 
-  final MixSessionController session;
-  final MixProject project;
-  final List<ProjectTrack> tracks;
+  final int trackCount;
   final PlatformCapabilities capabilities;
-  final Map<MediaAssetId, MediaAsset> assets;
   final Future<void> Function()? onImport;
-  final Future<void> Function(ProjectTrack track)? onRemoveTrack;
-  final Future<void> Function(ProjectTrack track)? onReloadTrack;
-  final Future<void> Function(ProjectTrack track)? onKeepTrackPaused;
-  final Future<void> Function(List<ProjectTrack> tracks)? onReorderTracks;
   final void Function(String region)? onBuildRegion;
 
   @override
   Widget build(BuildContext context) {
     onBuildRegion?.call('header');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  '当前项目 · ${tracks.length} 条轨道',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              FilledButton.icon(
-                key: const ValueKey<String>('import-audio'),
-                onPressed: onImport == null ? null : () => onImport!(),
-                icon: const Icon(Icons.library_add_outlined),
-                label: const Text('导入音频'),
-              ),
-            ],
-          ),
-        ),
-        if (!capabilities.durableManagedImport)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(
-              capabilities.sessionOnlyFilePlayback
-                  ? 'Web 实验模式：本地播放仅限当前会话，不保证重启后恢复。'
-                  : '当前平台暂不支持托管本地音频导入。',
-              style: Theme.of(context).textTheme.bodySmall,
+    final projectSummary = Text(
+      '当前项目 · $trackCount 条轨道',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    final importButton = FilledButton.icon(
+      key: const ValueKey<String>('import-audio'),
+      onPressed: onImport == null ? null : () => onImport!(),
+      icon: const Icon(Icons.library_add_outlined),
+      label: const Text('导入音频'),
+    );
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.pageHorizontal,
+        0,
+        AppSpacing.pageHorizontal,
+        AppSpacing.small,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (largeText)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                projectSummary,
+                const SizedBox(height: AppSpacing.small),
+                Align(alignment: Alignment.centerRight, child: importButton),
+              ],
+            )
+          else
+            Row(
+              children: <Widget>[
+                Expanded(child: projectSummary),
+                importButton,
+              ],
             ),
-          ),
-        Expanded(
-          child: _ReorderableTrackList(
-            session: session,
-            tracks: tracks,
-            assets: assets,
-            onRemoveTrack: onRemoveTrack,
-            onReloadTrack: onReloadTrack,
-            onKeepTrackPaused: onKeepTrackPaused,
-            onReorderTracks: onReorderTracks,
-            onBuildRegion: onBuildRegion,
-          ),
-        ),
-      ],
+          if (!capabilities.durableManagedImport)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.small),
+              child: Text(
+                capabilities.sessionOnlyFilePlayback
+                    ? 'Web 实验模式：本地播放仅限当前会话，不保证重启后恢复。'
+                    : '当前平台暂不支持托管本地音频导入。',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -265,13 +281,23 @@ final class _ReorderableTrackListState extends State<_ReorderableTrackList> {
     }
     if (widget.onReorderTracks == null) {
       return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.pageHorizontal,
+          AppSpacing.xSmall,
+          AppSpacing.pageHorizontal,
+          AppSpacing.xxLarge,
+        ),
         itemCount: _tracks.length,
         itemBuilder: _buildItem,
       );
     }
     return ReorderableListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.pageHorizontal,
+        AppSpacing.xSmall,
+        AppSpacing.pageHorizontal,
+        AppSpacing.xxLarge,
+      ),
       buildDefaultDragHandles: false,
       itemCount: _tracks.length,
       onReorder: (oldIndex, newIndex) {
@@ -543,46 +569,34 @@ final class _TrackCardBodyState extends State<_TrackCardBody> {
               track: widget.track,
               onBuildRegion: widget.onBuildRegion,
             ),
-            Row(
-              children: <Widget>[
-                Semantics(
-                  key: ValueKey<String>('track-mute-${widget.track.id.value}'),
-                  container: true,
-                  label: _controlState.muted ? '取消静音' : '静音',
-                  button: true,
-                  child: IconButton(
-                    onPressed: () => unawaited(
-                      widget.session.setTrackMuted(
-                        widget.track.id,
-                        !_controlState.muted,
+            if (MediaQuery.textScalerOf(context).scale(1) > 1.3)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      _trackMuteButton(),
+                      const SizedBox(width: AppSpacing.small),
+                      Expanded(
+                        child: Text(
+                          _phaseLabel(snapshot.phase),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                    tooltip: _controlState.muted ? '取消静音' : '静音',
-                    icon: Icon(
-                      _controlState.muted ? Icons.volume_off : Icons.volume_up,
-                    ),
+                    ],
                   ),
-                ),
-                Expanded(
-                  child: Slider(
-                    key: ValueKey<String>(
-                      'track-volume-${widget.track.id.value}',
-                    ),
-                    min: 0,
-                    max: 1,
-                    value: _controlState.trackVolume.value,
-                    label: '轨道音量',
-                    onChanged: (value) => unawaited(
-                      widget.session.setTrackVolume(
-                        widget.track.id,
-                        Volume(value),
-                      ),
-                    ),
-                  ),
-                ),
-                Text(_phaseLabel(snapshot.phase)),
-              ],
-            ),
+                  _trackVolumeSlider(),
+                ],
+              )
+            else
+              Row(
+                children: <Widget>[
+                  _trackMuteButton(),
+                  Expanded(child: _trackVolumeSlider()),
+                  Text(_phaseLabel(snapshot.phase)),
+                ],
+              ),
             if (snapshot.failure != null)
               _FailureTreatment(failure: snapshot.failure!),
           ],
@@ -597,6 +611,35 @@ final class _TrackCardBodyState extends State<_TrackCardBody> {
     } else {
       await widget.session.playTrack(widget.track.id);
     }
+  }
+
+  Widget _trackMuteButton() {
+    return Semantics(
+      key: ValueKey<String>('track-mute-${widget.track.id.value}'),
+      container: true,
+      label: _controlState.muted ? '取消静音' : '静音',
+      button: true,
+      child: IconButton(
+        onPressed: () => unawaited(
+          widget.session.setTrackMuted(widget.track.id, !_controlState.muted),
+        ),
+        tooltip: _controlState.muted ? '取消静音' : '静音',
+        icon: Icon(_controlState.muted ? Icons.volume_off : Icons.volume_up),
+      ),
+    );
+  }
+
+  Widget _trackVolumeSlider() {
+    return Slider(
+      key: ValueKey<String>('track-volume-${widget.track.id.value}'),
+      min: 0,
+      max: 1,
+      value: _controlState.trackVolume.value,
+      label: '轨道音量',
+      onChanged: (value) => unawaited(
+        widget.session.setTrackVolume(widget.track.id, Volume(value)),
+      ),
+    );
   }
 }
 
@@ -742,12 +785,21 @@ final class _AggregateControlBar extends StatelessWidget {
         return Material(
           elevation: 8,
           color: Theme.of(context).colorScheme.surfaceContainer,
-          child: SizedBox(
-            height: 88,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                child: Row(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.pageHorizontal,
+              AppSpacing.small,
+              AppSpacing.pageHorizontal,
+              AppSpacing.medium,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.small,
+                  runSpacing: AppSpacing.xSmall,
                   children: <Widget>[
                     IconButton(
                       key: const ValueKey<String>('aggregate-play-pause'),
@@ -764,8 +816,13 @@ final class _AggregateControlBar extends StatelessWidget {
                       icon: const Icon(Icons.stop),
                     ),
                     Text('播放中 ${state.playingCount}'),
-                    const SizedBox(width: 12),
+                    Text(_masterStateLabel(state.masterPlaybackState)),
+                  ],
+                ),
+                Row(
+                  children: <Widget>[
                     const Icon(Icons.tune, size: 18),
+                    const SizedBox(width: AppSpacing.small),
                     Expanded(
                       child: Semantics(
                         label: '主音量',
@@ -779,10 +836,9 @@ final class _AggregateControlBar extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Text(_masterStateLabel(state.masterPlaybackState)),
                   ],
                 ),
-              ),
+              ],
             ),
           ),
         );
@@ -805,40 +861,6 @@ bool _trackControlStateChanged(
       previous.trackVolume != next.trackVolume ||
       previous.muted != next.muted ||
       previous.intent != next.intent;
-}
-
-/// 桌面侧栏只提供当前项目、导入和设置入口，不暴露完整项目浏览器。
-final class _DesktopSidebar extends StatelessWidget {
-  const _DesktopSidebar({this.onImport});
-
-  final Future<void> Function()? onImport;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text('叠声', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 20),
-          const ListTile(
-            leading: Icon(Icons.album_outlined),
-            title: Text('当前项目'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.library_add_outlined),
-            title: const Text('导入音频'),
-            onTap: onImport == null ? null : () => unawaited(onImport!()),
-          ),
-          const ListTile(
-            leading: Icon(Icons.settings_outlined),
-            title: Text('设置'),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 String _formatDuration(Duration duration) {

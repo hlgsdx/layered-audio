@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:layered_audio/app/bootstrap.dart';
+import 'package:layered_audio/app/theme/app_theme.dart';
 import 'package:layered_audio/core/errors/application_failure.dart';
 import 'package:layered_audio/features/media_library/domain/media_models.dart';
 import 'package:layered_audio/features/mix_session/domain/player_contracts.dart';
@@ -17,10 +18,7 @@ class LayeredAudioApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Layered Audio',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-        useMaterial3: true,
-      ),
+      theme: AppTheme.dark(),
       home: bootstrap == null
           ? const _BootstrapPage()
           : _RuntimeHost(bootstrap: bootstrap!),

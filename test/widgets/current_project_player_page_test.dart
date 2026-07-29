@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:layered_audio/app/app.dart';
 import 'package:layered_audio/app/bootstrap.dart';
 import 'package:layered_audio/app/media_importer.dart';
+import 'package:layered_audio/app/theme/app_theme.dart';
 import 'package:layered_audio/core/errors/application_failure.dart';
 import 'package:layered_audio/core/ids/validated_ids.dart';
 import 'package:layered_audio/features/media_library/application/local_file_picker.dart';
@@ -16,6 +17,7 @@ import 'package:layered_audio/features/mix_session/domain/player_contracts.dart'
 import 'package:layered_audio/features/mix_session/domain/session_state.dart';
 import 'package:layered_audio/features/mix_session/domain/value_objects.dart';
 import 'package:layered_audio/features/mix_session/presentation/current_project_player_page.dart';
+import 'package:layered_audio/features/mix_session/presentation/widgets/player_shell.dart';
 import 'package:layered_audio/features/mix_session/infrastructure/fakes/fake_track_player.dart';
 
 void main() {
@@ -36,6 +38,124 @@ void main() {
     await tester.runAsync(
       () => session.dispose().timeout(const Duration(seconds: 1)),
     );
+  });
+
+  testWidgets(
+    'uses one stretched player shell from narrow mobile through wide desktop',
+    (tester) async {
+      final tracks = _tracks(8);
+      final session = _session(tracks);
+      const widths = <double>[320, 375, 390, 768, 834, 1440];
+
+      for (final width in widths) {
+        await tester.pumpWidget(_app(session, tracks, width: width));
+        await tester.pump();
+
+        expect(find.byKey(PlayerShell.scaffoldKey), findsOneWidget);
+        expect(find.byKey(PlayerShell.safeAreaKey), findsOneWidget);
+        expect(find.byKey(PlayerShell.columnKey), findsOneWidget);
+        expect(find.byKey(PlayerShell.trackListRegionKey), findsOneWidget);
+        expect(find.text('设置'), findsNothing);
+        final trackList = tester.getRect(
+          find.byKey(PlayerShell.trackListRegionKey),
+        );
+        final dock = tester.getRect(
+          find.byKey(const ValueKey<String>('aggregate-play-pause')),
+        );
+        expect(trackList.bottom, lessThanOrEqualTo(dock.top));
+        expect(dock.right, lessThanOrEqualTo(width));
+      }
+
+      await tester.pumpWidget(_app(session, tracks, width: 320));
+      final lastCard = find.byKey(const ValueKey<String>('track-card-track-8'));
+      final trackScrollable = find.descendant(
+        of: find.byKey(PlayerShell.trackListRegionKey),
+        matching: find.byType(Scrollable),
+      );
+      final scrollState = tester.state<ScrollableState>(trackScrollable);
+      scrollState.position.jumpTo(scrollState.position.maxScrollExtent);
+      await tester.pump();
+      final dock = tester.getRect(
+        find.byKey(const ValueKey<String>('aggregate-play-pause')),
+      );
+      expect(tester.getRect(lastCard).bottom, lessThan(dock.top));
+
+      await _disposeSession(tester, session);
+    },
+  );
+
+  testWidgets(
+    'handles 320px empty-state shell at large text without overflow',
+    (tester) async {
+      final tracks = _tracks(0);
+      final session = _session(tracks);
+
+      await tester.pumpWidget(
+        _app(
+          session,
+          tracks,
+          width: 320,
+          textScaler: const TextScaler.linear(2),
+        ),
+      );
+      await tester.pump();
+
+      for (final finder in <Finder>[
+        find.byKey(const ValueKey<String>('rename-current-project')),
+        find.byKey(const ValueKey<String>('import-audio')),
+        find.byKey(const ValueKey<String>('aggregate-play-pause')),
+        find.byKey(const ValueKey<String>('master-volume')),
+      ]) {
+        final rect = tester.getRect(finder);
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(320));
+      }
+      expect(tester.takeException(), isNull);
+
+      await _disposeSession(tester, session);
+    },
+  );
+
+  testWidgets('resize retains the session, players and local seek preview', (
+    tester,
+  ) async {
+    final tracks = _tracks(1);
+    final factory = FakeTrackPlayerFactory(
+      durations: <ProjectTrackId, Duration?>{
+        tracks.single.id: const Duration(minutes: 1),
+      },
+    );
+    final session = _session(tracks, factory: factory);
+    await session.loadTrack(tracks.single.id, _source(tracks.single));
+
+    await tester.pumpWidget(_app(session, tracks, width: 390));
+    final slider = find.byKey(const ValueKey<String>('track-seek-track-1'));
+    final gesture = await tester.startGesture(tester.getCenter(slider));
+    await gesture.moveBy(const Offset(60, 0));
+    await tester.pump();
+    final preview = tester.widget<Slider>(slider).value;
+    final createdPlayers = factory.createdInstances.length;
+
+    await tester.pumpWidget(_app(session, tracks, width: 1440));
+    await tester.pump();
+
+    expect(
+      identical(
+        tester
+            .widget<CurrentProjectPlayerPage>(
+              find.byType(CurrentProjectPlayerPage),
+            )
+            .session,
+        session,
+      ),
+      isTrue,
+    );
+    expect(factory.createdInstances, hasLength(createdPlayers));
+    expect(tester.widget<Slider>(slider).value, closeTo(preview, 0.001));
+    await gesture.up();
+    await tester.pump();
+
+    await _disposeSession(tester, session);
   });
 
   testWidgets('keeps all eight track cards independently addressable', (
@@ -711,23 +831,64 @@ MaterialApp _app(
   Future<void> Function(ProjectTrack track)? onKeepTrackPaused,
   Future<void> Function(List<ProjectTrack> tracks)? onReorderTracks,
   void Function(String region)? onBuildRegion,
+  double? width,
+  TextScaler textScaler = TextScaler.noScaling,
 }) {
-  return MaterialApp(
-    home: CurrentProjectPlayerPage(
-      session: session,
-      project: _project(tracks),
-      tracks: tracks,
-      capabilities: capabilities,
-      assets: assets,
-      onRenameProject: onRenameProject,
-      onImport: onImport ?? () async {},
-      onRemoveTrack: onRemoveTrack,
-      onReloadTrack: onReloadTrack,
-      onKeepTrackPaused: onKeepTrackPaused,
-      onReorderTracks: onReorderTracks,
-      onBuildRegion: onBuildRegion,
-    ),
+  final page = CurrentProjectPlayerPage(
+    session: session,
+    project: _project(tracks),
+    tracks: tracks,
+    capabilities: capabilities,
+    assets: assets,
+    onRenameProject: onRenameProject,
+    onImport: onImport ?? () async {},
+    onRemoveTrack: onRemoveTrack,
+    onReloadTrack: onReloadTrack,
+    onKeepTrackPaused: onKeepTrackPaused,
+    onReorderTracks: onReorderTracks,
+    onBuildRegion: onBuildRegion,
   );
+  return MaterialApp(
+    theme: AppTheme.dark(),
+    home: width == null
+        ? page
+        : _SizedViewport(width: width, textScaler: textScaler, child: page),
+  );
+}
+
+final class _SizedViewport extends StatelessWidget {
+  const _SizedViewport({
+    required this.width,
+    required this.textScaler,
+    required this.child,
+  });
+
+  final double width;
+  final TextScaler textScaler;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const height = 900.0;
+    return OverflowBox(
+      alignment: Alignment.topLeft,
+      minWidth: width,
+      maxWidth: width,
+      minHeight: height,
+      maxHeight: height,
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: MediaQuery(
+          data: MediaQueryData(
+            size: Size(width, height),
+            textScaler: textScaler,
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
 }
 
 MixSessionController _session(

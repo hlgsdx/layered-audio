@@ -9,12 +9,12 @@
 
 ## 2. Dark theme and shared player shell
 
-- [ ] 2.1 Add centralized app color, spacing, radius, typography, dark-theme, and player-theme-extension tokens using the approved black/charcoal, warm-gold, white/gray, and danger baselines.
-- [ ] 2.2 Apply the dark-only root theme and custom slider/button/component styling while retaining Material semantics, focus, and accessible hit testing.
-- [ ] 2.3 Replace the default `AppBar`/desktop-sidebar shell with `Scaffold → SafeArea → Column → PlayerHeader + ProjectStatusBar + Expanded TrackList + MasterControlDock`.
-- [ ] 2.4 Keep `TrackList` independently scrollable, reserve final-card bottom space, remove the `840`-pixel sidebar switch, and prevent any phone-width maximum or screenshot-specific absolute positioning.
-- [ ] 2.5 Add shell layout tests for narrow, mobile, tablet, desktop, and wide-Web constraints, including enlarged text, and verify that playback/session objects survive resize without recreation.
-- [ ] 2.6 Run `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, the affected shell/widget tests, `flutter test`, and `openspec validate --all --strict --no-interactive`; record actual results.
+- [x] 2.1 Add centralized app color, spacing, radius, typography, dark-theme, and player-theme-extension tokens using the approved black/charcoal, warm-gold, white/gray, and danger baselines.
+- [x] 2.2 Apply the dark-only root theme and custom slider/button/component styling while retaining Material semantics, focus, and accessible hit testing.
+- [x] 2.3 Replace the default `AppBar`/desktop-sidebar shell with `Scaffold → SafeArea → Column → PlayerHeader + ProjectStatusBar + Expanded TrackList + MasterControlDock`.
+- [x] 2.4 Keep `TrackList` independently scrollable, reserve final-card bottom space, remove the `840`-pixel sidebar switch, and prevent any phone-width maximum or screenshot-specific absolute positioning.
+- [x] 2.5 Add shell layout tests for narrow, mobile, tablet, desktop, and wide-Web constraints, including enlarged text, and verify that playback/session objects survive resize without recreation.
+- [x] 2.6 Run `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, the affected shell/widget tests, `flutter test`, and `openspec validate --all --strict --no-interactive`; record actual results.
 
 ## 3. Header, project status, import, and secondary actions
 
