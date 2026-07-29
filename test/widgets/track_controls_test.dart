@@ -1,0 +1,303 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:layered_audio/app/theme/app_theme.dart';
+import 'package:layered_audio/core/errors/application_failure.dart';
+import 'package:layered_audio/core/ids/validated_ids.dart';
+import 'package:layered_audio/features/media_library/domain/media_models.dart';
+import 'package:layered_audio/features/mix_session/application/mix_session_controller.dart';
+import 'package:layered_audio/features/mix_session/domain/player_contracts.dart';
+import 'package:layered_audio/features/mix_session/domain/value_objects.dart';
+import 'package:layered_audio/features/mix_session/infrastructure/fakes/fake_track_player.dart';
+import 'package:layered_audio/features/mix_session/presentation/widgets/track_progress_control.dart';
+import 'package:layered_audio/features/mix_session/presentation/widgets/track_transport_controls.dart';
+import 'package:layered_audio/features/mix_session/presentation/widgets/track_volume_control.dart';
+
+void main() {
+  testWidgets('keeps seek preview local and commits exactly once on release', (
+    tester,
+  ) async {
+    final setup = _Setup.withDuration(const Duration(minutes: 1));
+    await setup.session.loadTrack(setup.track.id, _source(setup.track));
+    await tester.pumpWidget(
+      _app(
+        TrackProgressControl(session: setup.session, trackId: setup.track.id),
+      ),
+    );
+
+    final slider = tester.widget<Slider>(
+      find.byKey(const ValueKey<String>('track-seek-track-1')),
+    );
+    slider.onChanged!(30000);
+    await tester.pump();
+    expect(
+      tester
+          .widget<Slider>(
+            find.byKey(const ValueKey<String>('track-seek-track-1')),
+          )
+          .value,
+      30000,
+    );
+
+    slider.onChangeEnd!(30000);
+    await tester.pump();
+    expect(
+      setup.player.commands.where(
+        (command) => command.kind == FakePlayerCommandKind.seek,
+      ),
+      hasLength(1),
+    );
+    expect(setup.player.commands.last.position, const Duration(seconds: 30));
+    await _dispose(tester, setup.session);
+  });
+
+  testWidgets(
+    'uses an honest unknown-duration progress treatment and disables skip',
+    (tester) async {
+      final setup = _Setup.withoutDuration();
+      await setup.session.loadTrack(setup.track.id, _source(setup.track));
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: <Widget>[
+              TrackProgressControl(
+                session: setup.session,
+                trackId: setup.track.id,
+              ),
+              TrackTransportControls(
+                session: setup.session,
+                trackId: setup.track.id,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      expect(
+        find.byKey(const ValueKey<String>('track-seek-unavailable')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('track-seek-track-1')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<IconButton>(
+              find.descendant(
+                of: find.byKey(const ValueKey<String>('track-back-15-track-1')),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<IconButton>(
+              find.descendant(
+                of: find.byKey(
+                  const ValueKey<String>('track-forward-15-track-1'),
+                ),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      await _dispose(tester, setup.session);
+    },
+  );
+
+  testWidgets(
+    'clamps per-track skips and delegates completed replay to session',
+    (tester) async {
+      final setup = _Setup.withDuration(const Duration(seconds: 20));
+      await setup.session.loadTrack(setup.track.id, _source(setup.track));
+      setup.player.emit(
+        TrackPlaybackSnapshot(
+          trackId: setup.track.id,
+          phase: TrackPlaybackPhase.completed,
+          position: const Duration(seconds: 20),
+          duration: const Duration(seconds: 20),
+        ),
+      );
+      await tester.pumpWidget(
+        _app(
+          TrackTransportControls(
+            session: setup.session,
+            trackId: setup.track.id,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('track-back-15-track-1')),
+      );
+      await tester.pump();
+      expect(setup.player.commands.last.position, const Duration(seconds: 5));
+
+      setup.player.emit(
+        TrackPlaybackSnapshot(
+          trackId: setup.track.id,
+          phase: TrackPlaybackPhase.completed,
+          position: const Duration(seconds: 20),
+          duration: const Duration(seconds: 20),
+        ),
+      );
+      await tester.pump();
+      final beforeReplay = setup.player.commands.length;
+      await tester.tap(
+        find.byKey(const ValueKey<String>('track-play-track-1')),
+      );
+      await tester.pump();
+      expect(
+        setup.player.commands
+            .sublist(beforeReplay)
+            .map((command) => command.kind),
+        containsAllInOrder(<FakePlayerCommandKind>[
+          FakePlayerCommandKind.seek,
+          FakePlayerCommandKind.play,
+        ]),
+      );
+      await _dispose(tester, setup.session);
+    },
+  );
+
+  testWidgets(
+    'uses saved track volume and mute state without effective-volume display',
+    (tester) async {
+      final setup = _Setup.withDuration(const Duration(minutes: 1));
+      await setup.session.setTrackVolume(setup.track.id, Volume(0.67));
+      await tester.pumpWidget(
+        _app(
+          TrackVolumeControl(session: setup.session, trackId: setup.track.id),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('67%'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('track-mute-track-1')),
+      );
+      await tester.pump();
+      expect(setup.session.trackState(setup.track.id).muted, isTrue);
+      expect(find.text('67%'), findsOneWidget);
+      await _dispose(tester, setup.session);
+    },
+  );
+
+  testWidgets(
+    'shows loading, buffering and error treatment without normal ready text',
+    (tester) async {
+      final setup = _Setup.withDuration(const Duration(minutes: 1));
+      await tester.pumpWidget(
+        _app(
+          TrackTransportControls(
+            session: setup.session,
+            trackId: setup.track.id,
+            onRetry: () async {},
+          ),
+        ),
+      );
+      setup.player.emit(
+        TrackPlaybackSnapshot(
+          trackId: setup.track.id,
+          phase: TrackPlaybackPhase.loading,
+        ),
+      );
+      await tester.pump();
+      expect(find.text('加载中'), findsOneWidget);
+
+      setup.player.emit(
+        TrackPlaybackSnapshot(
+          trackId: setup.track.id,
+          phase: TrackPlaybackPhase.buffering,
+          playRequested: true,
+          duration: const Duration(minutes: 1),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('缓冲中'), findsOneWidget);
+
+      setup.player.emit(
+        TrackPlaybackSnapshot(
+          trackId: setup.track.id,
+          phase: TrackPlaybackPhase.failed,
+          failure: AudioFileMissing(),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('找不到应用管理的音频文件'), findsOneWidget);
+      expect(find.text('重试'), findsOneWidget);
+
+      setup.player.emit(
+        TrackPlaybackSnapshot(
+          trackId: setup.track.id,
+          phase: TrackPlaybackPhase.ready,
+          duration: const Duration(minutes: 1),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('就绪'), findsNothing);
+      await _dispose(tester, setup.session);
+    },
+  );
+}
+
+Widget _app(Widget child) => MaterialApp(
+  theme: AppTheme.dark(),
+  home: Scaffold(body: Center(child: child)),
+);
+
+final class _Setup {
+  _Setup._(this.session, this.track, this.player);
+
+  final MixSessionController session;
+  final ProjectTrack track;
+  final FakeTrackPlayer player;
+
+  factory _Setup.withDuration(Duration duration) => _create(duration);
+
+  factory _Setup.withoutDuration() => _create(null);
+
+  static _Setup _create(Duration? duration) {
+    final track = ProjectTrack(
+      id: ProjectTrackId.parse('track-1'),
+      projectId: ProjectId.parse('project-controls'),
+      mediaAssetId: MediaAssetId.parse('asset-1'),
+      title: 'Track',
+      order: 0,
+      createdAt: DateTime.utc(2026, 1, 1),
+      updatedAt: DateTime.utc(2026, 1, 1),
+    );
+    final factory = FakeTrackPlayerFactory(
+      durations: <ProjectTrackId, Duration?>{track.id: duration},
+    );
+    final session = MixSessionController(
+      project: MixProject(
+        id: track.projectId,
+        title: 'Controls',
+        trackIds: <ProjectTrackId>[track.id],
+        createdAt: DateTime.utc(2026, 1, 1),
+        updatedAt: DateTime.utc(2026, 1, 1),
+        lastOpenedAt: DateTime.utc(2026, 1, 1),
+      ),
+      tracks: <ProjectTrack>[track],
+      playerFactory: factory,
+    );
+    return _Setup._(session, track, factory.created[track.id]!);
+  }
+}
+
+PlayableSource _source(ProjectTrack track) => LocalPlayableSource(
+  assetId: track.mediaAssetId,
+  locator: '/managed/${track.id.value}.mp3',
+);
+
+Future<void> _dispose(WidgetTester tester, MixSessionController session) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.runAsync(
+    () => session.dispose().timeout(const Duration(seconds: 1)),
+  );
+}
