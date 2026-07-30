@@ -29,19 +29,39 @@ extension CompatibilityHarnessStatusWireName on CompatibilityHarnessStatus {
 
 /// Validated fixture-to-player mappings loaded from `manifest.json`.
 final class CompatibilityFixtureManifest {
-  CompatibilityFixtureManifest._(this._scenarios);
+  CompatibilityFixtureManifest._(this._scenarios, this._durations);
 
   factory CompatibilityFixtureManifest.fromJson(Map<String, dynamic> json) {
     if (json['schema_version'] != 2) {
       throw const FormatException('fixture manifest schema_version must be 2');
     }
     final files = json['files'];
-    final fileNames = <String>{
-      if (files is List<dynamic>)
-        for (final entry in files)
-          if (entry is Map<String, dynamic> && entry['file'] is String)
-            entry['file'] as String,
-    };
+    final durations = <String, Duration?>{};
+    if (files is List<dynamic>) {
+      for (final entry in files) {
+        if (entry is! Map<String, dynamic> || entry['file'] is! String) {
+          continue;
+        }
+        final fileName = entry['file'] as String;
+        final rawDurationSeconds = entry['duration_seconds'];
+        if (rawDurationSeconds == null) {
+          durations[fileName] = null;
+          continue;
+        }
+        if (rawDurationSeconds is! num ||
+            !rawDurationSeconds.isFinite ||
+            rawDurationSeconds <= 0) {
+          throw FormatException(
+            'fixture $fileName has invalid duration_seconds',
+          );
+        }
+        durations[fileName] = Duration(
+          microseconds: (rawDurationSeconds * Duration.microsecondsPerSecond)
+              .round(),
+        );
+      }
+    }
+    final fileNames = durations.keys.toSet();
     final rawScenarios = json['player_scenarios'];
     if (rawScenarios is! Map<String, dynamic>) {
       throw const FormatException('fixture manifest has no player_scenarios');
@@ -70,7 +90,10 @@ final class CompatibilityFixtureManifest {
       }
       scenarios[count] = List<String>.unmodifiable(mapping);
     }
-    return CompatibilityFixtureManifest._(scenarios);
+    return CompatibilityFixtureManifest._(
+      scenarios,
+      Map<String, Duration?>.unmodifiable(durations),
+    );
   }
 
   static Future<CompatibilityFixtureManifest> load(File file) async {
@@ -79,6 +102,7 @@ final class CompatibilityFixtureManifest {
   }
 
   final Map<int, List<String>> _scenarios;
+  final Map<String, Duration?> _durations;
 
   List<String> filesFor(int playerCount) {
     final files = _scenarios[playerCount];
@@ -90,6 +114,18 @@ final class CompatibilityFixtureManifest {
       );
     }
     return files;
+  }
+
+  /// Returns the declared duration for [fileName], or `null` when omitted.
+  Duration? durationFor(String fileName) {
+    if (!_durations.containsKey(fileName)) {
+      throw ArgumentError.value(
+        fileName,
+        'fileName',
+        'fixture is not declared in the manifest',
+      );
+    }
+    return _durations[fileName];
   }
 
   List<File> resolveFiles(Directory root, int playerCount) {
@@ -239,6 +275,9 @@ final class TrackPlayerCompatibilityHarness {
   final String backendName;
   final String platformName;
 
+  /// Allows for container time-base rounding and codec encoder padding.
+  static const Duration durationTolerance = Duration(milliseconds: 250);
+
   Future<CompatibilityHarnessReport> runAll() async {
     final scenarios = <CompatibilityScenarioResult>[];
     for (final playerCount in const <int>[1, 4, 8]) {
@@ -253,6 +292,7 @@ final class TrackPlayerCompatibilityHarness {
   }
 
   Future<CompatibilityScenarioResult> runScenario(int playerCount) async {
+    final fixtureNames = fixtureManifest.filesFor(playerCount);
     final fixtures = fixtureManifest.resolveFiles(
       fixtureDirectory,
       playerCount,
@@ -268,6 +308,7 @@ final class TrackPlayerCompatibilityHarness {
           playerCount: playerCount,
           index: index,
           fixture: fixtures[index],
+          expectedDuration: fixtureManifest.durationFor(fixtureNames[index]),
         ),
     ]);
     final status = _scenarioStatus(players);
@@ -282,6 +323,7 @@ final class TrackPlayerCompatibilityHarness {
     required int playerCount,
     required int index,
     required File fixture,
+    required Duration? expectedDuration,
   }) async {
     final trackId = ProjectTrackId('compat-$playerCount-${index + 1}');
     final operations = <CompatibilityOperationResult>[];
@@ -323,20 +365,39 @@ final class TrackPlayerCompatibilityHarness {
       } else {
         final activePlayer = player;
         final source = PlayableSource(locator: fixture.absolute.path);
+        Future<void> loadAndVerifyDuration() async {
+          await activePlayer.load(source);
+          await _waitForSnapshot(
+            activePlayer,
+            () =>
+                latest.phase == TrackPlaybackPhase.ready ||
+                latest.phase == TrackPlaybackPhase.paused,
+            () => latest,
+          );
+          if (expectedDuration == null) {
+            return;
+          }
+          await _waitForSnapshot(
+            activePlayer,
+            () => _hasFiniteDuration(latest),
+            () => latest,
+          );
+          final observedDuration = latest.duration!;
+          if ((observedDuration - expectedDuration).abs() > durationTolerance) {
+            throw StateError(
+              'fixture ${fixture.path} duration '
+              '${observedDuration.inMilliseconds} ms differs from '
+              'manifest ${expectedDuration.inMilliseconds} ms by more '
+              'than ${durationTolerance.inMilliseconds} ms',
+            );
+          }
+        }
+
         final load = await _operation(
           name: 'load',
           player: activePlayer,
           latest: () => latest,
-          action: () async {
-            await activePlayer.load(source);
-            await _waitForSnapshot(
-              activePlayer,
-              () =>
-                  latest.phase == TrackPlaybackPhase.ready ||
-                  latest.phase == TrackPlaybackPhase.paused,
-              () => latest,
-            );
-          },
+          action: loadAndVerifyDuration,
         );
         operations.add(load);
         if (load.status == 'success') {
@@ -349,7 +410,8 @@ final class TrackPlayerCompatibilityHarness {
                 await activePlayer.play();
                 await _waitForSnapshot(
                   activePlayer,
-                  () => latest.countsAsPlaying,
+                  () =>
+                      latest.countsAsPlaying && latest.position > Duration.zero,
                   () => latest,
                 );
               },
@@ -422,6 +484,14 @@ final class TrackPlayerCompatibilityHarness {
               },
             ),
           );
+          operations.add(
+            await _operation(
+              name: 'reload',
+              player: activePlayer,
+              latest: () => latest,
+              action: loadAndVerifyDuration,
+            ),
+          );
         } else {
           for (final operation in const <String>[
             'play',
@@ -429,6 +499,7 @@ final class TrackPlayerCompatibilityHarness {
             'seek',
             'setVolume',
             'stop',
+            'reload',
           ]) {
             operations.add(_skippedOperation(operation, latest));
           }
@@ -526,6 +597,11 @@ final class TrackPlayerCompatibilityHarness {
         'snapshot wait completed without the expected state: ${latest().phase.name}',
       );
     }
+  }
+
+  bool _hasFiniteDuration(TrackPlaybackSnapshot snapshot) {
+    final duration = snapshot.duration;
+    return duration != null && duration > Duration.zero;
   }
 
   CompatibilityOperationResult _failedOperation(

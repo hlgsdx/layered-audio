@@ -509,6 +509,60 @@ void main() {
     expect(session.state.masterPlaybackState, MasterPlaybackState.stopped);
     await session.dispose();
   });
+
+  test(
+    'duration-only updates preserve aggregate accounting and resume plans',
+    () async {
+      final tracks = [_track(0), _track(1)];
+      final factory = FakeTrackPlayerFactory();
+      final session = _session(tracks, factory);
+      for (final track in tracks) {
+        await session.loadTrack(track.id, _source(track));
+      }
+      await session.playAll();
+      await session.pauseAll();
+
+      final before = session.state;
+      final beforeTrack = before.trackStates[tracks[0].id]!;
+      final commandCount = factory.createdInstances
+          .expand((player) => player.commands)
+          .length;
+      var aggregateEmissions = 0;
+      final subscription = session.states.listen((_) => aggregateEmissions++);
+
+      final player = factory.created[tracks[0].id]!;
+      player.emit(
+        player.snapshot.copyWith(duration: const Duration(seconds: 45)),
+      );
+
+      final after = session.state;
+      final afterTrack = after.trackStates[tracks[0].id]!;
+      expect(afterTrack.snapshot.duration, const Duration(seconds: 45));
+      expect(afterTrack.snapshot.phase, beforeTrack.snapshot.phase);
+      expect(
+        afterTrack.snapshot.playRequested,
+        beforeTrack.snapshot.playRequested,
+      );
+      expect(afterTrack.snapshot.position, beforeTrack.snapshot.position);
+      expect(afterTrack.intent, beforeTrack.intent);
+      expect(after.playingCount, before.playingCount);
+      expect(after.masterPlaybackState, before.masterPlaybackState);
+      expect(after.transportMode, before.transportMode);
+      expect(
+        after.aggregateResumePlan?.trackIds,
+        unorderedEquals(before.aggregateResumePlan!.trackIds),
+      );
+      expect(after.interruptionResumePlan, before.interruptionResumePlan);
+      expect(aggregateEmissions, 0);
+      expect(
+        factory.createdInstances.expand((player) => player.commands).length,
+        commandCount,
+      );
+
+      await subscription.cancel();
+      await session.dispose();
+    },
+  );
 }
 
 MixSessionController _session(

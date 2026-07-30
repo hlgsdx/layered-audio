@@ -24,14 +24,7 @@ final class JustAudioTrackPlayer implements TrackPlayer {
       _position = _clampPosition(position);
       _emitCurrent();
     });
-    _durationSubscription = _player.durationStream.listen((duration) {
-      _duration = duration;
-      _position = _clampPosition(_position);
-      _bufferedPosition = _bufferedPosition == null
-          ? null
-          : _clampPosition(_bufferedPosition!);
-      _emitCurrent();
-    });
+    _durationSubscription = _player.durationStream.listen(_handleDuration);
     _bufferedPositionSubscription = _player.bufferedPositionStream.listen((
       position,
     ) {
@@ -58,6 +51,8 @@ final class JustAudioTrackPlayer implements TrackPlayer {
   bool _playRequested = false;
   bool _loaded = false;
   bool _disposed = false;
+  bool _durationUpdatesEnabled = false;
+  int _loadGeneration = 0;
   String? _sourceExtension;
   String? _sourceLocator;
 
@@ -71,6 +66,8 @@ final class JustAudioTrackPlayer implements TrackPlayer {
   }) async {
     _ensureActive();
     validatePlaybackPosition(initialPosition);
+    final loadGeneration = ++_loadGeneration;
+    _durationUpdatesEnabled = true;
     _phase = TrackPlaybackPhase.loading;
     _playRequested = false;
     _position = initialPosition;
@@ -94,12 +91,19 @@ final class JustAudioTrackPlayer implements TrackPlayer {
               source.locator,
               initialPosition: initialPosition,
             );
-      _duration = duration;
+      if (!_isCurrentLoad(loadGeneration)) {
+        return;
+      }
+      _acceptKnownDuration(duration, emit: false);
       _position = _clampPosition(initialPosition);
       _loaded = true;
       _phase = TrackPlaybackPhase.ready;
       _emitCurrent();
     } catch (error, stackTrace) {
+      if (!_isCurrentLoad(loadGeneration)) {
+        return;
+      }
+      _durationUpdatesEnabled = false;
       final failure = _mapFailure(error, stackTrace, operation: 'load');
       _emitFailure(failure);
       throw failure;
@@ -211,6 +215,8 @@ final class JustAudioTrackPlayer implements TrackPlayer {
       return;
     }
     _disposed = true;
+    _durationUpdatesEnabled = false;
+    _loadGeneration++;
     await _playerStateSubscription.cancel();
     await _positionSubscription.cancel();
     await _durationSubscription.cancel();
@@ -256,6 +262,29 @@ final class JustAudioTrackPlayer implements TrackPlayer {
     _emitCurrent();
   }
 
+  void _handleDuration(Duration? duration) {
+    if (_disposed || !_durationUpdatesEnabled) {
+      return;
+    }
+    _acceptKnownDuration(duration);
+  }
+
+  void _acceptKnownDuration(Duration? duration, {bool emit = true}) {
+    if (duration == null ||
+        duration <= Duration.zero ||
+        duration == _duration) {
+      return;
+    }
+    _duration = duration;
+    _position = _clampPosition(_position);
+    _bufferedPosition = _bufferedPosition == null
+        ? null
+        : _clampPosition(_bufferedPosition!);
+    if (emit) {
+      _emitCurrent();
+    }
+  }
+
   void _emitCurrent() {
     if (_disposed && _phase != TrackPlaybackPhase.disposed) {
       return;
@@ -298,6 +327,9 @@ final class JustAudioTrackPlayer implements TrackPlayer {
 
   Duration _clampPosition(Duration position) =>
       clampRestoredPosition(position, duration: _duration);
+
+  bool _isCurrentLoad(int loadGeneration) =>
+      !_disposed && loadGeneration == _loadGeneration;
 
   void _ensureActive() {
     if (_disposed) {

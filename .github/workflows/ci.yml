@@ -14,13 +14,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.38.10'
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: dart format --output=none --set-exit-if-changed .
+      - run: tool/verify_windows_plugin_source.sh
+      - run: dart format --output=none --set-exit-if-changed lib test tool
       - run: flutter analyze
       - run: flutter test
 
@@ -42,12 +45,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.38.10'
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: tool/verify_windows_plugin_source.sh
       - run: ${{ matrix.command }}
 
 # Windows ARM64 remains explicitly deferred and is not included in this MVP matrix.

@@ -30,6 +30,101 @@ void main() {
       ]);
     });
 
+    test('parses known and missing per-file duration metadata', () {
+      final manifest = CompatibilityFixtureManifest.fromJson(_manifestJson());
+      final manifestWithoutDuration = CompatibilityFixtureManifest.fromJson(
+        _manifestJson(durationSeconds: null),
+      );
+
+      expect(manifest.durationFor('one.wav'), const Duration(seconds: 45));
+      expect(manifestWithoutDuration.durationFor('one.wav'), isNull);
+    });
+
+    test(
+      'waits for a declared asynchronous duration and reports duration_ms',
+      () async {
+        final fixtureDirectory = await _fixtureDirectory();
+        addTearDown(() => fixtureDirectory.delete(recursive: true));
+        final factory = _HarnessFactory(
+          asyncDurationFor: <String>{'compat-1-1'},
+        );
+        final harness = TrackPlayerCompatibilityHarness(
+          playerFactory: factory,
+          fixtureManifest: CompatibilityFixtureManifest.fromJson(
+            _manifestJson(),
+          ),
+          fixtureDirectory: fixtureDirectory,
+          operationTimeout: const Duration(milliseconds: 100),
+        );
+
+        final result = await harness.runScenario(1);
+
+        final load = result.players.single.operations.singleWhere(
+          (operation) => operation.name == 'load',
+        );
+        expect(load.status, 'success');
+        expect(
+          (load.toJson()['snapshot']! as Map<String, Object?>)['duration_ms'],
+          45000,
+        );
+      },
+    );
+
+    test('does not wait for duration when fixture metadata omits it', () async {
+      final fixtureDirectory = await _fixtureDirectory();
+      addTearDown(() => fixtureDirectory.delete(recursive: true));
+      final factory = _HarnessFactory(noDurationFor: <String>{'compat-1-1'});
+      final harness = TrackPlayerCompatibilityHarness(
+        playerFactory: factory,
+        fixtureManifest: CompatibilityFixtureManifest.fromJson(
+          _manifestJson(durationSeconds: null),
+        ),
+        fixtureDirectory: fixtureDirectory,
+        operationTimeout: const Duration(milliseconds: 100),
+      );
+
+      final result = await harness.runScenario(1);
+
+      expect(result.status, CompatibilityHarnessStatus.success);
+      expect(
+        result.players.single.operations
+            .singleWhere((operation) => operation.name == 'load')
+            .snapshot
+            ?.duration,
+        isNull,
+      );
+    });
+
+    test('fails load when observed duration exceeds codec tolerance', () async {
+      final fixtureDirectory = await _fixtureDirectory();
+      addTearDown(() => fixtureDirectory.delete(recursive: true));
+      final factory = _HarnessFactory(
+        reportedDurations: <String, Duration>{
+          'compat-1-1': const Duration(seconds: 44),
+        },
+      );
+      final harness = TrackPlayerCompatibilityHarness(
+        playerFactory: factory,
+        fixtureManifest: CompatibilityFixtureManifest.fromJson(_manifestJson()),
+        fixtureDirectory: fixtureDirectory,
+        operationTimeout: const Duration(milliseconds: 100),
+      );
+
+      final result = await harness.runScenario(1);
+
+      final load = result.players.single.operations.singleWhere(
+        (operation) => operation.name == 'load',
+      );
+      expect(load.status, 'failed');
+      expect(load.error?.category, CompatibilityHarnessStatus.harnessError);
+      expect(
+        load.error?.message,
+        contains(
+          '${TrackPlayerCompatibilityHarness.durationTolerance.inMilliseconds} ms',
+        ),
+      );
+    });
+
     test(
       'runs all operations for eight players and disposes every instance',
       () async {
@@ -67,6 +162,10 @@ void main() {
               'stop',
               'dispose',
             ]),
+          );
+          expect(
+            player.commands.where((command) => command == 'load'),
+            hasLength(2),
           );
         }
       },
@@ -133,34 +232,35 @@ void main() {
   });
 }
 
-Map<String, dynamic> _manifestJson() => <String, dynamic>{
-  'schema_version': 2,
-  'files': <Map<String, dynamic>>[
-    for (final file in <String>[
-      'one.wav',
-      'two.m4a',
-      'three.mp3',
-      'four.flac',
-      'five.wav',
-      'six.mp3',
-    ])
-      <String, dynamic>{'file': file},
-  ],
-  'player_scenarios': <String, dynamic>{
-    '1': <String>['one.wav'],
-    '4': <String>['one.wav', 'two.m4a', 'three.mp3', 'four.flac'],
-    '8': <String>[
-      'one.wav',
-      'two.m4a',
-      'three.mp3',
-      'four.flac',
-      'five.wav',
-      'six.mp3',
-      'one.wav',
-      'two.m4a',
-    ],
-  },
-};
+Map<String, dynamic> _manifestJson({double? durationSeconds = 45.0}) =>
+    <String, dynamic>{
+      'schema_version': 2,
+      'files': <Map<String, dynamic>>[
+        for (final file in <String>[
+          'one.wav',
+          'two.m4a',
+          'three.mp3',
+          'four.flac',
+          'five.wav',
+          'six.mp3',
+        ])
+          <String, dynamic>{'file': file, 'duration_seconds': ?durationSeconds},
+      ],
+      'player_scenarios': <String, dynamic>{
+        '1': <String>['one.wav'],
+        '4': <String>['one.wav', 'two.m4a', 'three.mp3', 'four.flac'],
+        '8': <String>[
+          'one.wav',
+          'two.m4a',
+          'three.mp3',
+          'four.flac',
+          'five.wav',
+          'six.mp3',
+          'one.wav',
+          'two.m4a',
+        ],
+      },
+    };
 
 Future<Directory> _fixtureDirectory() async {
   final directory = await Directory.systemTemp.createTemp(
@@ -183,10 +283,16 @@ final class _HarnessFactory implements TrackPlayerFactory {
   _HarnessFactory({
     this.hangOnPlayFor = const <String>{},
     this.failLoadFor = const <String>{},
+    this.asyncDurationFor = const <String>{},
+    this.noDurationFor = const <String>{},
+    this.reportedDurations = const <String, Duration>{},
   });
 
   final Set<String> hangOnPlayFor;
   final Set<String> failLoadFor;
+  final Set<String> asyncDurationFor;
+  final Set<String> noDurationFor;
+  final Map<String, Duration> reportedDurations;
   final List<_HarnessPlayer> players = <_HarnessPlayer>[];
 
   @override
@@ -195,6 +301,10 @@ final class _HarnessFactory implements TrackPlayerFactory {
       trackId,
       hangOnPlay: hangOnPlayFor.contains(trackId.value),
       failLoad: failLoadFor.contains(trackId.value),
+      asyncDuration: asyncDurationFor.contains(trackId.value),
+      omitDuration: noDurationFor.contains(trackId.value),
+      reportedDuration:
+          reportedDurations[trackId.value] ?? const Duration(seconds: 45),
     );
     players.add(player);
     return player;
@@ -206,11 +316,17 @@ final class _HarnessPlayer implements TrackPlayer {
     this.trackId, {
     required this.hangOnPlay,
     required this.failLoad,
+    required this.asyncDuration,
+    required this.omitDuration,
+    required this.reportedDuration,
   }) : _snapshot = TrackPlaybackSnapshot.idle(trackId);
 
   final ProjectTrackId trackId;
   final bool hangOnPlay;
   final bool failLoad;
+  final bool asyncDuration;
+  final bool omitDuration;
+  final Duration reportedDuration;
   final StreamController<TrackPlaybackSnapshot> _controller =
       StreamController<TrackPlaybackSnapshot>.broadcast(sync: true);
   final List<String> commands = <String>[];
@@ -229,14 +345,23 @@ final class _HarnessPlayer implements TrackPlayer {
     if (failLoad) {
       throw UnsupportedError('codec unsupported for ${source.locator}');
     }
-    _emit(_snapshot.copyWith(phase: TrackPlaybackPhase.loading));
+    _emit(
+      _snapshot.copyWith(phase: TrackPlaybackPhase.loading, duration: null),
+    );
     _emit(
       _snapshot.copyWith(
         phase: TrackPlaybackPhase.ready,
-        duration: const Duration(seconds: 45),
+        duration: asyncDuration || omitDuration ? null : reportedDuration,
         position: initialPosition,
       ),
     );
+    if (asyncDuration) {
+      unawaited(
+        Future<void>.delayed(const Duration(milliseconds: 1), () {
+          _emit(_snapshot.copyWith(duration: reportedDuration));
+        }),
+      );
+    }
   }
 
   @override
@@ -249,6 +374,7 @@ final class _HarnessPlayer implements TrackPlayer {
       _snapshot.copyWith(
         phase: TrackPlaybackPhase.playing,
         playRequested: true,
+        position: const Duration(milliseconds: 100),
       ),
     );
   }
