@@ -20,9 +20,8 @@ import 'package:layered_audio/features/mix_session/presentation/widgets/track_pr
 import 'package:layered_audio/features/mix_session/presentation/widgets/track_transport_controls.dart';
 import 'package:layered_audio/features/mix_session/presentation/widgets/track_volume_control.dart';
 
-/// Current-project player composition. Playback/session ownership remains in
-/// the injected [MixSessionController]; this page owns only ephemeral filename
-/// activation and presentation callbacks.
+/// 当前项目播放器的界面组合。播放与会话所有权仍由注入的
+/// [MixSessionController] 持有；页面只管理临时文件名激活和界面回调。
 final class CurrentProjectPlayerPage extends StatefulWidget {
   const CurrentProjectPlayerPage({
     required this.session,
@@ -42,10 +41,19 @@ final class CurrentProjectPlayerPage extends StatefulWidget {
     super.key,
   });
 
+  /// 当前项目运行时会话，不由页面创建或释放。
   final MixSessionController session;
+
+  /// 页面标题和项目菜单使用的项目快照。
   final MixProject project;
+
+  /// 当前展示顺序的持久化轨道列表。
   final List<ProjectTrack> tracks;
+
+  /// 控制能力提示和导入入口可见性的能力快照。
   final PlatformCapabilities capabilities;
+
+  /// 按资产身份查找托管文件元数据，避免页面读取文件系统。
   final Map<MediaAssetId, MediaAsset> assets;
   final VoidCallback? onSettingsPressed;
   final Future<void> Function(String title)? onRenameProject;
@@ -64,6 +72,7 @@ final class CurrentProjectPlayerPage extends StatefulWidget {
 
 final class _CurrentProjectPlayerPageState
     extends State<CurrentProjectPlayerPage> {
+  /// 共享给所有轨道卡片的文件名溢出协调器，统一管理测量和滚动资源。
   final OverflowFilenameCoordinator _filenameCoordinator =
       OverflowFilenameCoordinator();
 
@@ -194,6 +203,7 @@ final class _CurrentProjectPlayerPageState
 
 enum _ProjectAction { rename, cleanup, stop }
 
+/// 只订阅聚合播放数量的状态区域，避免状态栏随单轨位置事件重建。
 final class _ProjectStatusRegion extends StatefulWidget {
   const _ProjectStatusRegion({
     required this.session,
@@ -202,9 +212,16 @@ final class _ProjectStatusRegion extends StatefulWidget {
     this.onBuildRegion,
   });
 
+  /// 用于读取聚合播放数量的会话控制器。
   final MixSessionController session;
+
+  /// 展示在状态栏中的项目轨道数量。
   final int trackCount;
+
+  /// 可选的导入动作；平台不支持时为 null。
   final Future<void> Function()? onImport;
+
+  /// 调试和测试使用的区域构建回调。
   final void Function(String region)? onBuildRegion;
 
   @override
@@ -269,8 +286,8 @@ final class _ProjectStatusRegionState extends State<_ProjectStatusRegion> {
   }
 }
 
-/// The only page scroll region. It coordinates presentation-only filename
-/// motion, while session/player disposal remains below this layer.
+/// 页面唯一的滚动区域。它只协调界面层的文件名滚动，session/player 的释放
+/// 仍由更下层负责。
 final class _ReorderableTrackList extends StatefulWidget {
   const _ReorderableTrackList({
     required this.session,
@@ -429,9 +446,9 @@ final class _ReorderableTrackListState extends State<_ReorderableTrackList> {
   }
 }
 
-/// A card binds its badge/error identity only to coarse track state. Its
-/// supplied controls subscribe independently to progress, transport, and
-/// volume state.
+/// 卡片只将编号徽章和错误身份绑定到粗粒度轨道状态；内部提供的进度、传输
+/// 和音量控件分别订阅各自的状态流。
+/// 轨道卡片的页面级绑定；静态身份与高频控制区域使用不同订阅节奏。
 final class _ProjectTrackCard extends StatefulWidget {
   const _ProjectTrackCard({
     required this.session,

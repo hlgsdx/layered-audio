@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:layered_audio/app/theme/app_colors.dart';
 import 'package:layered_audio/app/theme/app_spacing.dart';
 
-/// The compact player identity and contextual project entry point.
+/// 紧凑播放器的身份区域和项目上下文操作入口。
 ///
-/// This deliberately has no playback state or filename-motion state. The
-/// caller supplies the current project title and opens the contextual project
-/// menu, keeping secondary project behavior outside the persistent header.
+/// 此组件有意不持有播放状态或文件名滚动状态。调用方提供当前项目标题并
+/// 打开项目菜单，使重命名、清理等次要项目行为留在持久化头部之外。
 final class PlayerHeader extends StatelessWidget {
   const PlayerHeader({
     required this.projectTitle,
@@ -21,16 +20,16 @@ final class PlayerHeader extends StatelessWidget {
   static const titleKey = ValueKey<String>('player-header-product-title');
   static const subtitleKey = ValueKey<String>('player-header-project-title');
 
-  /// The real project title; it is never replaced with a product fixture.
+  /// 当前真实项目标题，不使用产品示例数据替代。
   final String projectTitle;
 
-  /// Opens contextual project actions such as rename, cleanup, or stop.
+  /// 打开重命名、清理或停止等项目上下文操作。
   final VoidCallback onMenuPressed;
 
-  /// Settings are intentionally absent when no functional action is supplied.
+  /// 没有可执行回调时不显示设置入口，避免出现无效控件。
   final VoidCallback? onSettingsPressed;
 
-  /// Optional presentation-only rebuild instrumentation.
+  /// 可选的、仅用于界面重建诊断的埋点回调。
   final void Function(String region)? onBuildRegion;
 
   @override

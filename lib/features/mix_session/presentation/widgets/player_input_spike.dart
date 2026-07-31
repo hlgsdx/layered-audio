@@ -3,11 +3,10 @@ import 'package:layered_audio/core/ids/validated_ids.dart';
 import 'package:layered_audio/features/media_library/domain/media_models.dart';
 import 'package:layered_audio/features/mix_session/application/mix_session_controller.dart';
 
-/// Neutral data-source harness for Section 1 input sufficiency checks.
+/// 用于第一阶段输入充分性检查的中性数据源验证组件。
 ///
-/// It intentionally accepts the existing domain collection, session snapshot,
-/// and media map directly. It is not an Application projection and does not
-/// add or derive a filename field.
+/// 它直接接收现有领域集合、会话快照和媒体映射，不承担应用层投影职责，
+/// 也不会新增或推导文件名字段。
 final class PlayerInputSpike extends StatelessWidget {
   const PlayerInputSpike({
     required this.tracks,

@@ -9,11 +9,10 @@ import 'package:layered_audio/features/mix_session/application/mix_session_contr
 import 'package:layered_audio/features/mix_session/application/track_controller.dart';
 import 'package:layered_audio/features/mix_session/domain/player_contracts.dart';
 
-/// Independent transport controls for one track.
+/// 单条轨道独立的播放传输控制。
 ///
-/// This widget does not recreate completed-track playback behavior. Its replay
-/// action delegates to [MixSessionController.playTrack], where that behavior is
-/// already defined.
+/// 此组件不重复实现已完成轨道的重播语义；重播操作委托给
+/// [MixSessionController.playTrack]，由会话层统一定义行为。
 final class TrackTransportControls extends StatefulWidget {
   const TrackTransportControls({
     required this.session,
@@ -25,11 +24,16 @@ final class TrackTransportControls extends StatefulWidget {
   }) : assert(samplePeriod >= const Duration(milliseconds: 200)),
        assert(samplePeriod <= const Duration(milliseconds: 500));
 
+  /// 读取和发送单轨播放、暂停、停止及定位命令的会话控制器。
   final MixSessionController session;
+
+  /// 本组件只展示的轨道身份。
   final ProjectTrackId trackId;
+
+  /// 对后端高频快照进行界面采样的周期。
   final Duration samplePeriod;
 
-  /// Existing reload/import presentation flow, if the caller can provide one.
+  /// 调用方能够提供时，复用已有的重新加载/导入界面流程。
   final Future<void> Function()? onRetry;
   final void Function(String region)? onBuildRegion;
 
@@ -37,14 +41,27 @@ final class TrackTransportControls extends StatefulWidget {
   State<TrackTransportControls> createState() => _TrackTransportControlsState();
 }
 
+/// 以有限采样频率订阅单轨状态，并把命令委托给会话控制器。
 final class _TrackTransportControlsState extends State<TrackTransportControls> {
+  /// 快进/快退按钮使用的固定步长。
   static const _skipInterval = Duration(seconds: 10);
 
+  /// 当前传输区域正在绘制的最小状态投影。
   late _TransportPresentation _presentation;
+
+  /// 状态流收到但尚未采样提交的最新投影。
   _TransportPresentation? _latestPresentation;
+
+  /// 当前轨道的状态订阅。
   StreamSubscription<TrackControllerState>? _subscription;
+
+  /// 只驱动界面刷新，不向播放器发出命令。
   Timer? _sampleTimer;
+
+  /// 重新连接后的身份令牌，用于忽略旧异步回调。
   var _connectionEpoch = 0;
+
+  /// 释放后拒绝使用订阅和定时器回调。
   var _disposed = false;
 
   @override
@@ -212,6 +229,7 @@ final class _TrackTransportControlsState extends State<TrackTransportControls> {
     }
     final position = _latestPresentation?.position ?? _presentation.position;
     final rawTarget = position + offset;
+    // 界面层先裁剪目标，领域层仍会再次校验，避免滑块/按钮产生越界 seek。
     final target = rawTarget.isNegative
         ? Duration.zero
         : rawTarget > duration
@@ -221,6 +239,7 @@ final class _TrackTransportControlsState extends State<TrackTransportControls> {
   }
 }
 
+/// 轨道前进/后退等次级传输操作的统一按钮外观。
 final class _SecondaryTransportButton extends StatelessWidget {
   const _SecondaryTransportButton({
     required super.key,
@@ -254,6 +273,7 @@ final class _SecondaryTransportButton extends StatelessWidget {
   }
 }
 
+/// 加载或缓冲阶段的轻量状态提示。
 final class _LoadingTreatment extends StatelessWidget {
   const _LoadingTreatment({required this.phase});
 
@@ -284,6 +304,7 @@ final class _LoadingTreatment extends StatelessWidget {
   }
 }
 
+/// 播放失败提示，按调用方是否提供重试动作显示按钮或诊断信息。
 final class _FailureTreatment extends StatelessWidget {
   const _FailureTreatment({required this.failure, this.onRetry});
 
@@ -328,6 +349,7 @@ final class _FailureTreatment extends StatelessWidget {
   }
 }
 
+/// 传输控制所需的状态投影，用于降低无关状态导致的重建次数。
 final class _TransportPresentation {
   const _TransportPresentation({
     required this.phase,

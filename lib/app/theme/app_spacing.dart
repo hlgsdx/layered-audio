@@ -1,4 +1,4 @@
-/// Spacing values shared by player presentation components.
+/// 播放器界面组件共用的间距令牌，保证页面、卡片和控件的节奏一致。
 abstract final class AppSpacing {
   static const double xSmall = 4;
   static const double small = 8;

@@ -16,16 +16,24 @@ final class StoredProject {
     required this.assets,
   });
 
+  /// 项目级持久化快照。
   final MixProject project;
+
+  /// 按持久化顺序加载的项目轨道。
   final List<ProjectTrack> tracks;
+
+  /// 当前数据库中可供轨道引用的媒体资产索引。
   final Map<MediaAssetId, MediaAsset> assets;
 }
 
-/// 将会话的批量 checkpoint 绑定到当前项目，不把数据库写入扩散到播放器。
+/// 将会话的批量检查点绑定到当前项目，不把数据库写入扩散到播放器。
 final class ProjectStoreCheckpointSink implements CheckpointSink {
   const ProjectStoreCheckpointSink(this.store, this.projectId);
 
+  /// 接收批量检查点的项目存储服务。
   final ProjectStore store;
+
+  /// 该 sink 绑定的项目身份。
   final ProjectId projectId;
 
   @override
@@ -38,9 +46,10 @@ final class ProjectStoreCheckpointSink implements CheckpointSink {
 final class ProjectStore {
   ProjectStore(this.database);
 
+  /// Drift 数据库实例；查询和事务都集中在该服务中。
   final db.AppDatabase database;
 
-  /// 没有项目时创建默认项目，否则打开最近提交过 lastOpenedAt 的项目。
+  /// 没有项目时创建默认项目，否则打开最近记录过“最后打开时间”的项目。
   Future<StoredProject> ensureCurrentProject({
     String defaultTitle = 'Layered Audio',
   }) async {
@@ -108,7 +117,7 @@ final class ProjectStore {
     }
   }
 
-  /// 打开指定项目并提交新的 lastOpenedAt，供项目切换使用。
+  /// 打开指定项目并记录新的“最后打开时间”，供项目切换使用。
   Future<StoredProject> openProject(ProjectId projectId) async {
     try {
       await _markOpened(projectId);
@@ -138,7 +147,7 @@ final class ProjectStore {
     }
   }
 
-  /// 写入项目级 master volume，并由会话层负责向每个播放器 fan-out。
+  /// 写入项目级主音量，并由会话层负责分发给每个播放器。
   Future<void> setMasterVolume(ProjectId projectId, Volume volume) async {
     try {
       final updated =
@@ -252,7 +261,7 @@ final class ProjectStore {
     }
   }
 
-  /// 为项目增加一个轨道关联；资产状态 deleting 时拒绝新引用。
+  /// 为项目增加一个轨道关联；资产处于删除中时拒绝建立新引用。
   Future<ProjectTrack> addTrack({
     required ProjectId projectId,
     required MediaAssetId mediaAssetId,
@@ -338,6 +347,7 @@ final class ProjectStore {
     List<ProjectTrackId> orderedTrackIds,
   ) async {
     try {
+      // 先验证请求集合与数据库集合完全一致，再一次性重写连续顺序。
       await database.transaction(() async {
         final rows = await (database.select(
           database.projectTracks,
@@ -377,7 +387,7 @@ final class ProjectStore {
     }
   }
 
-  /// 查询所有项目中的零引用资产，供显式清理 UI 展示候选。
+  /// 查询所有项目中的零引用资产，供显式清理界面展示候选。
   Future<List<MediaAsset>> findUnusedAssets() async {
     try {
       final assets = await database.select(database.mediaAssets).get();
@@ -420,7 +430,7 @@ final class ProjectStore {
     }
   }
 
-  /// 在清理事务中重新检查全局引用并标记 deleting，阻止新轨道抢占资产。
+  /// 在清理事务中重新检查全局引用并标记为删除中，阻止新轨道抢占资产。
   Future<MediaAsset?> markAssetDeletingIfUnused(MediaAssetId assetId) async {
     try {
       return await database.transaction(() async {
@@ -503,7 +513,7 @@ final class ProjectStore {
     }
   }
 
-  /// 在一个事务内提交多个轨道的最新位置和控制字段，不按 position event 单独写库。
+  /// 在一个事务内提交多个轨道的最新位置和控制字段，不按位置事件单独写库。
   Future<void> persistCheckpoint(
     ProjectId projectId,
     Map<ProjectTrackId, TrackCheckpoint> checkpoints,

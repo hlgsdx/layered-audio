@@ -3,19 +3,24 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:layered_audio/core/ids/validated_ids.dart';
 
-/// Page-local ephemeral state for the filename that is allowed to move.
+/// 页面本地的临时文件名状态，负责决定哪个文件名可以滚动。
 ///
-/// A coordinator is intentionally supplied by the page instead of being a
-/// singleton. This keeps filename activation separate from playback/session
-/// ownership and makes the one-active rule explicit at the presentation
-/// boundary.
+/// 协调器由页面注入而不是做成单例，使文件名激活与播放/会话所有权分离，
+/// 并在界面边界明确“同时只有一个活动文件名”的规则。
 final class OverflowFilenameCoordinator extends ChangeNotifier {
+  /// 当前唯一允许启动滚动动画的轨道。
   ProjectTrackId? _activeId;
+
+  /// 列表滚动时暂时禁止文件名动画，避免竞争手势和布局。
   bool _listScrolling = false;
+
+  /// 释放后忽略激活和通知请求。
   var _disposed = false;
 
+  /// 当前被激活的文件名轨道。
   ProjectTrackId? get activeId => _activeId;
 
+  /// 列表是否正在滚动。
   bool get listScrolling => _listScrolling;
 
   void activate(ProjectTrackId id) {
@@ -58,12 +63,11 @@ final class OverflowFilenameCoordinator extends ChangeNotifier {
   }
 }
 
-/// A measured, single-line filename with deliberately controlled overflow.
+/// 经过测量、单行显示并受控处理溢出的文件名组件。
 ///
-/// Fitting names never create a timer or ticker. An overflowing name only
-/// creates its animation controller after it is explicitly active and the
-/// approximately one-second start delay has elapsed. The full original value
-/// remains available through the tooltip, semantics, and long-press path.
+/// 能完整显示的文件名不会创建定时器或 ticker。发生溢出的文件名只有在被
+/// 明确激活且等待约一秒后才创建动画控制器。完整原始值仍可通过 tooltip、
+/// 无障碍语义和长按路径获取。
 final class OverflowFilenameText extends StatefulWidget {
   const OverflowFilenameText({
     required this.filename,
@@ -75,11 +79,22 @@ final class OverflowFilenameText extends StatefulWidget {
     super.key,
   });
 
+  /// 原始文件名，完整值用于语义、提示和长按回调。
   final String filename;
+
+  /// 参与全局单活动文件名规则的轨道身份。
   final ProjectTrackId trackId;
+
+  /// 页面级协调器，负责互斥激活和滚动暂停。
   final OverflowFilenameCoordinator coordinator;
+
+  /// 文件名的可选文本样式。
   final TextStyle? style;
+
+  /// 请求展示完整文件名的回调。
   final ValueChanged<String>? onShowFullName;
+
+  /// 动画真正开始时的诊断回调。
   final VoidCallback? onMotionStarted;
 
   @override
@@ -90,27 +105,58 @@ final class _FilenameLayout {
   const _FilenameLayout({required this.textWidth, required this.availableWidth})
     : maxOffset = textWidth > availableWidth ? textWidth - availableWidth : 0.0;
 
+  /// 文本测量得到的完整宽度。
   final double textWidth;
+
+  /// 当前布局允许的可见宽度。
   final double availableWidth;
+
+  /// 文本需要向左移动的最大距离。
   final double maxOffset;
 }
 
 final class OverflowFilenameTextState extends State<OverflowFilenameText>
     with SingleTickerProviderStateMixin {
+  /// 溢出后等待用户明确激活的延迟。
   static const _startDelay = Duration(milliseconds: 1000);
+
+  /// 横向滚动速度，值越小动画越慢。
   static const _pixelsPerSecond = 32.0;
 
+  /// 仅在真正开始滚动时创建的动画控制器。
   AnimationController? _animationController;
+
+  /// 等待激活延迟的计时器。
   Timer? _startTimer;
+
+  /// 已测量但尚未排队应用的布局结果。
   _FilenameLayout? _pendingLayout;
+
+  /// 防止同一帧重复安排布局回调。
   bool _layoutCallbackQueued = false;
+
+  /// 最近一次文本测量宽度。
   double _textWidth = 0;
+
+  /// 最近一次可用显示宽度。
   double _availableWidth = 0;
+
+  /// 文本相对容器需要移动的最大距离。
   double _maxOffset = 0;
+
+  /// 当前动画帧的横向偏移量。
   double _offset = 0;
+
+  /// 动画是否已真正开始，用于避免重复回调。
   bool _motionStarted = false;
+
+  /// 动画是否已经完成一次往返/滚动周期。
   bool _motionFinished = false;
+
+  /// 系统无障碍或减少动态偏好是否关闭动画。
   bool _motionDisabled = false;
+
+  /// 调试使用的构建次数，帮助验证动画不导致不必要重建。
   int _buildCount = 0;
 
   double get debugMeasuredWidth => _textWidth;
@@ -198,12 +244,10 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
         _queueLayoutUpdate(layout);
 
         final textHeight = painter.height;
-        // `ClipRect` receives the tight viewport constraint from `SizedBox`.
-        // Its child must explicitly escape that constraint; otherwise the Text
-        // is laid out at the viewport width first and moving it only reveals
-        // the ellipsized/clipped layout rather than the original filename.
-        // `OverflowBox` keeps the clip at the visible width while giving the
-        // translated Text its full measured intrinsic width.
+        // `ClipRect` 从 `SizedBox` 接收严格的视口约束。子组件必须显式逃逸
+        // 该约束，否则 Text 会先按视口宽度布局，移动时只能显示已经省略或
+        // 裁剪后的文本，而不是完整文件名。`OverflowBox` 保持裁剪宽度不变，
+        // 同时让平移的 Text 使用测量得到的完整内在宽度。
         final text = SizedBox(
           width: layout.textWidth,
           height: textHeight,
@@ -400,9 +444,8 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
   }
 
   Future<void> _animateToEnd(AnimationController controller) async {
-    // The duration is calculated from the remaining distance. This keeps the
-    // apparent speed at roughly 32 px/s after a scrolling pause as well as on
-    // the initial run.
+    // 按剩余距离计算动画时长，使滚动暂停后继续移动和首次移动的视觉速度
+    // 都保持在约 32 像素/秒。
     final remainingOffset = (_maxOffset - _offset).clamp(0.0, _maxOffset);
     final milliseconds = (remainingOffset / _pixelsPerSecond * 1000).ceil();
     if (milliseconds == 0) {
@@ -416,8 +459,8 @@ final class OverflowFilenameTextState extends State<OverflowFilenameText>
         curve: Curves.linear,
       );
     } on TickerCanceled {
-      // A scroll pause, new active track, or disposal intentionally cancels
-      // this animation. It must not surface as an asynchronous test error.
+      // 列表暂停滚动、切换活动轨道或释放组件都会有意取消动画；这不应冒泡
+      // 成异步测试错误。
       return;
     }
     _finishMotion(controller);

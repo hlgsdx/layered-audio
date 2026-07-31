@@ -6,10 +6,9 @@ import 'package:layered_audio/app/theme/app_radii.dart';
 import 'package:layered_audio/app/theme/app_spacing.dart';
 import 'package:layered_audio/app/theme/player_theme_extension.dart';
 
-/// Compact status and import row for the current project.
+/// 当前项目的紧凑状态与导入操作行。
 ///
-/// Project identity belongs to [PlayerHeader], so this widget intentionally
-/// receives counts only and never renders a project title.
+/// 项目身份由 [PlayerHeader] 负责，因此此组件只接收数量，不渲染项目标题。
 final class ProjectStatusBar extends StatelessWidget {
   const ProjectStatusBar({
     required this.trackCount,
@@ -23,9 +22,16 @@ final class ProjectStatusBar extends StatelessWidget {
 
   static const importButtonKey = ValueKey<String>('import-audio');
 
+  /// 当前项目轨道总数。
   final int trackCount;
+
+  /// 聚合状态认为正在播放或请求播放的轨道数。
   final int playingCount;
+
+  /// 可选的导入动作；不可用时按钮仍展示为禁用状态。
   final FutureOr<void> Function()? onImport;
+
+  /// 测试和性能诊断使用的区域构建回调。
   final void Function(String region)? onBuildRegion;
 
   @override
@@ -128,7 +134,7 @@ final class ProjectStatusBar extends StatelessWidget {
   }
 }
 
-/// A capability disclosure intentionally kept outside [ProjectStatusBar].
+/// 有意放在 [ProjectStatusBar] 外部的能力提示区域。
 final class ProjectCapabilityNotice extends StatelessWidget {
   const ProjectCapabilityNotice({
     required this.durableManagedImport,
@@ -136,7 +142,10 @@ final class ProjectCapabilityNotice extends StatelessWidget {
     super.key,
   });
 
+  /// 是否支持复制到应用托管目录并跨重启恢复。
   final bool durableManagedImport;
+
+  /// 是否仅支持当前会话的浏览器文件播放。
   final bool sessionOnlyFilePlayback;
 
   @override

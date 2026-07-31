@@ -7,7 +7,7 @@ import 'package:layered_audio/features/mix_session/domain/session_state.dart'
     show TrackPlaybackIntent;
 import 'package:layered_audio/features/mix_session/domain/value_objects.dart';
 
-/// 单轨控制状态，将持久化控制字段与运行时播放器快照分开。
+/// 单轨控制状态，将持久化控制字段与运行时播放器快照分开保存。
 final class TrackControllerState {
   const TrackControllerState({
     required this.snapshot,
@@ -16,13 +16,20 @@ final class TrackControllerState {
     required this.intent,
   });
 
+  /// 后端产生的高频播放快照。
   final TrackPlaybackSnapshot snapshot;
+
+  /// 用户保存的轨道音量，不因静音改变。
   final Volume trackVolume;
+
+  /// 用户保存的静音状态。
   final bool muted;
+
+  /// 最近一次明确的用户或恢复意图。
   final TrackPlaybackIntent intent;
 }
 
-/// 单个 ProjectTrack 的播放器生命周期、命令和后端订阅所有权。
+/// 单个 ProjectTrack 的播放器生命周期、命令以及后端订阅所有权。
 final class TrackController {
   TrackController({
     required this.track,
@@ -39,31 +46,48 @@ final class TrackController {
     _attachPlayer(playerFactory.create(track.id));
   }
 
+  /// 对应的持久化轨道身份和控制字段初始值。
   final ProjectTrack track;
+
+  /// 失败重载时用于创建替代播放器的工厂。
   final TrackPlayerFactory _playerFactory;
+
+  /// 向轨道界面发布快照和控制字段变化。
   final StreamController<TrackControllerState> _stateController =
       StreamController<TrackControllerState>.broadcast(sync: true);
+
+  /// 当前唯一拥有的播放器实例。
   late TrackPlayer _player;
+
+  /// 当前播放器的唯一快照订阅。
   late StreamSubscription<TrackPlaybackSnapshot> _playerSubscription;
+
+  /// 单轨运行时状态；所有修改都通过新的不可变状态替换。
   TrackControllerState _state;
+
+  /// 当前用于计算有效音量的项目主音量。
   Volume _masterVolume;
+
+  /// 最近一次成功加载的来源；为空时播放命令会转为加载失败。
   PlayableSource? _source;
+
+  /// 释放后阻止迟到的播放器事件回写状态。
   bool _disposed = false;
 
   /// 当前单轨快照与控制字段。
   TrackControllerState get state => _state;
 
-  /// UI 可按单轨订阅，不会让整个轨道列表随位置 tick 重建。
+  /// 界面可按单轨订阅，不会让整个轨道列表随位置 tick 重建。
   Stream<TrackControllerState> get states => _stateController.stream;
 
-  /// 设置新的 master volume 并立即向播放器应用合成结果。
+  /// 设置新的主音量，并立即向播放器应用合成后的有效音量。
   Future<void> setMasterVolume(Volume volume) async {
     _ensureActive();
     _masterVolume = volume;
     await _applyEffectiveVolume();
   }
 
-  /// 设置轨道音量；保存值不会因 mute 被覆盖。
+  /// 设置轨道音量；保存值不会因静音状态被覆盖。
   Future<void> setTrackVolume(Volume volume) async {
     _ensureActive();
     _state = TrackControllerState(
@@ -76,7 +100,7 @@ final class TrackController {
     await _applyEffectiveVolume();
   }
 
-  /// 切换 mute 并重新计算有效音量。
+  /// 切换静音状态，并重新计算播放器的有效音量。
   Future<void> setMuted(bool muted) async {
     _ensureActive();
     _state = TrackControllerState(
@@ -89,7 +113,7 @@ final class TrackController {
     await _applyEffectiveVolume();
   }
 
-  /// 加载托管来源并恢复 checkpoint 位置，但不自动播放。
+  /// 加载托管来源并恢复检查点位置，但不自动播放。
   Future<void> load(PlayableSource source) async {
     _ensureActive();
     _source = source;
@@ -100,6 +124,7 @@ final class TrackController {
         track.savedPosition,
         duration: duration,
       );
+      // 先恢复检查点位置但不播放；播放意图必须由用户或聚合命令显式产生。
       if (restored > Duration.zero) {
         await _player.seek(restored);
       }
@@ -129,7 +154,7 @@ final class TrackController {
     await load(source);
   }
 
-  /// 播放完成轨道时先 seek 到零，seek 失败则绝不发出 play。
+  /// 播放完成轨道时先定位到零；定位失败则绝不发出播放命令。
   Future<void> play() async {
     _ensureActive();
     if (_source == null) {
@@ -195,7 +220,7 @@ final class TrackController {
     }
   }
 
-  /// 手动 seek 采用已知 duration 越界拒绝规则，并清除 completed 标记。
+  /// 手动定位遵守已知时长的越界拒绝规则，并清除已完成标记。
   Future<void> seek(Duration position) async {
     _ensureActive();
     final validated = validatePlaybackPosition(
@@ -223,7 +248,7 @@ final class TrackController {
     }
   }
 
-  /// 明确的中断 opt-out 只改变用户意图，不伪造后端播放状态。
+  /// 明确选择在中断后保持暂停时，只改变用户意图，不伪造后端播放状态。
   void keepPaused() {
     _ensureActive();
     _setIntent(TrackPlaybackIntent.keepPaused);
@@ -235,7 +260,7 @@ final class TrackController {
     _setFailure(failure);
   }
 
-  /// 取消订阅并幂等释放播放器，后续 backend event 不再改变状态。
+  /// 取消订阅并幂等释放播放器，后续后端事件不再改变状态。
   Future<void> dispose() async {
     if (_disposed) {
       return;
@@ -250,7 +275,7 @@ final class TrackController {
         position: _state.snapshot.position,
       ),
     );
-    // UI 订阅可能仍在树中；关闭流不能阻塞播放器资源的释放完成。
+    // 界面订阅可能仍在 Widget 树中；关闭状态流不能阻塞播放器资源释放。
     unawaited(_stateController.close());
   }
 
@@ -260,6 +285,7 @@ final class TrackController {
   }
 
   Future<void> _replacePlayer() async {
+    // 先取消旧订阅再释放实例，避免旧播放器的迟到事件污染新实例状态。
     await _playerSubscription.cancel();
     await _player.dispose();
     _attachPlayer(_playerFactory.create(track.id));
@@ -267,6 +293,7 @@ final class TrackController {
   }
 
   void _handleSnapshot(TrackPlaybackSnapshot snapshot) {
+    // 轨道重载和释放期间，旧播放器事件可能晚到，必须按身份和生命周期丢弃。
     if (_disposed || snapshot.trackId != track.id) {
       return;
     }
@@ -274,6 +301,7 @@ final class TrackController {
   }
 
   Future<void> _applyEffectiveVolume() async {
+    // 播放器只接收合成结果；保存值仍保留在控制器状态中供检查点写回。
     final value = effectiveVolume(
       masterVolume: _masterVolume.value,
       trackVolume: _state.trackVolume.value,

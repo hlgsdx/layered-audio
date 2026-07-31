@@ -4,14 +4,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// A non-interactive track-card region that starts a reorder drag after a
-/// deliberate hold.
+/// 轨道卡片中的非交互区域，长按一段明确时间后开始重新排序拖拽。
 ///
-/// This wrapper intentionally owns only the hold affordance. Its caller keeps
-/// ownership of the public `ReorderableList` drag-start API, so the component
-/// does not create a second reorder/session owner. Wrap only card surface
-/// regions that are safe to drag; buttons, sliders, menus and filename
-/// inspection controls must remain outside this widget.
+/// 此包装器只负责长按手势。调用方仍拥有公开的 `ReorderableList` 拖拽启动
+/// 接口，因此组件不会创建第二个排序或会话所有者。只能包装适合拖拽的卡片
+/// 表面；按钮、滑块、菜单和文件名查看控件必须留在此组件之外。
 final class LongPressReorderSurface extends StatefulWidget {
   const LongPressReorderSurface({
     required this.child,
@@ -23,19 +20,18 @@ final class LongPressReorderSurface extends StatefulWidget {
 
   final Widget child;
 
-  /// Index supplied to Flutter's public reorderable-list drag listener.
+  /// 传给 Flutter 公开可排序列表拖拽监听器的索引。
   final int index;
 
-  /// Called exactly once when a still-pressed pointer reaches [holdDuration].
+  /// 指针持续按住达到 [holdDuration] 时恰好调用一次。
   ///
-  /// The recognizer is installed synchronously at pointer down by
-  /// [_ThreeSecondReorderableDragStartListener], which is the public extension
-  /// point for `ReorderableDragStartListener`. It does not synthesize events or
-  /// call private framework APIs after the gesture arena closes.
+  /// [_ThreeSecondReorderableDragStartListener] 会在指针按下时同步安装识别器；
+  /// 这是 `ReorderableDragStartListener` 的公开扩展点，不会在手势竞技场结束
+  /// 后伪造事件或调用 Flutter 私有 API。
   final ValueChanged<PointerDownEvent>? onReorderStarted;
 
-  /// Kept configurable for focused tests; production defaults to three
-  /// seconds, as required for the compact-player reorder affordance.
+  /// 为便于针对性测试保留可配置性；生产默认三秒，符合紧凑播放器的排序交互
+  /// 要求。
   final Duration holdDuration;
 
   @override

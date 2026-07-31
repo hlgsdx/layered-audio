@@ -33,6 +33,7 @@ Future<AppMediaImporter?> createDefaultMediaImporter(ProjectStore store) async {
   );
 }
 
+/// 原生导入器的组合外观，把文件导入和未使用媒体清理转发到两个应用服务。
 final class _NativeMediaImporter implements AppMediaImporter {
   const _NativeMediaImporter(this.service, this.cleanup);
 

@@ -5,7 +5,10 @@ import 'package:layered_audio/app/theme/app_spacing.dart';
 import 'package:layered_audio/app/theme/app_typography.dart';
 import 'package:layered_audio/app/theme/player_theme_extension.dart';
 
-/// The single dark Material theme used by the compact player.
+/// 紧凑播放器唯一使用的深色 Material 主题。
+///
+/// 这里同时注册 Material 的通用主题和播放器专属扩展，界面组件不需要
+/// 自行创建颜色、圆角或滑块样式。
 abstract final class AppTheme {
   static ThemeData dark() {
     const colorScheme = ColorScheme(

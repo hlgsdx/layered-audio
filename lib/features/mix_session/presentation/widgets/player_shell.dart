@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// The shared, vertical player frame used on every supported screen width.
+/// 在所有支持的屏幕宽度上复用的纵向播放器外框。
 ///
-/// The shell deliberately accepts presentation slots only.  It neither reads
-/// session state nor owns player resources, so rebuilding it for a resize
-/// cannot create, replace, or dispose a playback session.  Callers provide a
-/// scrollable [trackList] and should give that scrollable its own content
-/// padding when a card-specific bottom inset is needed.
+/// 外框只接收界面插槽，不读取会话状态，也不拥有播放器资源，因此尺寸变化
+/// 触发重建时不会创建、替换或释放播放会话。调用方提供可滚动的 [trackList]；
+/// 若卡片需要底部留白，应由该滚动区域自行设置内容内边距。
 final class PlayerShell extends StatelessWidget {
   const PlayerShell({
     required this.header,
@@ -18,27 +16,28 @@ final class PlayerShell extends StatelessWidget {
     super.key,
   }) : assert(dockListGap >= 0);
 
-  /// The top presentation region. Its final content is introduced separately.
+  /// 顶部界面区域，具体内容由调用方单独组合。
   final Widget header;
 
-  /// The project/import presentation region. Its final content is introduced
-  /// separately from this structural shell.
+  /// 项目与导入状态区域，具体内容与此结构外框分开组合。
   final Widget statusBar;
 
-  /// The page's primary, independently scrolling content region.
+  /// 页面主要的独立滚动内容区域。
   final Widget trackList;
 
-  /// The aggregate control region kept outside the scrollable list.
+  /// 放在滚动列表外的聚合控制区域。
   final Widget masterControlDock;
 
-  /// Persistent visual clearance between the scrollable viewport and dock.
+  /// 滚动视口与底部控制栏之间始终存在的视觉间距。
   ///
-  /// The dock participates in this [Column], rather than overlaying the list,
-  /// so this is separation rather than compensation for hidden content.
+  /// 控制栏参与此 [Column] 的布局而不是覆盖列表，因此这里是真实的分隔，
+  /// 不是用来补偿被遮挡内容的间距。
   final double dockListGap;
 
+  /// 键盘出现时是否让 Scaffold 重新计算可用高度。
   final bool resizeToAvoidBottomInset;
 
+  /// 测试和语义定位使用的稳定结构 key。
   static const scaffoldKey = ValueKey<String>('player-shell-scaffold');
   static const safeAreaKey = ValueKey<String>('player-shell-safe-area');
   static const columnKey = ValueKey<String>('player-shell-column');

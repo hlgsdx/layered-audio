@@ -12,6 +12,7 @@ import 'package:layered_audio/features/mix_session/presentation/current_project_
 class LayeredAudioApp extends StatelessWidget {
   const LayeredAudioApp({this.bootstrap, super.key});
 
+  /// 可注入的启动依赖；为空时由默认脚手架页等待外部提供启动器。
   final AppBootstrap? bootstrap;
 
   @override
@@ -38,6 +39,7 @@ final class _RuntimeHost extends StatefulWidget {
 
 final class _RuntimeHostState extends State<_RuntimeHost>
     with WidgetsBindingObserver {
+  /// 只创建一次的启动 Future，避免重建时重复打开数据库和播放器。
   late final Future<BootstrappedProject> _runtime = widget.bootstrap
       .initialize();
 
@@ -57,8 +59,8 @@ final class _RuntimeHostState extends State<_RuntimeHost>
       final runtime = await _runtime;
       await runtime.handleLifecycleState(state);
     } catch (_) {
-      // Initialization errors are rendered by FutureBuilder; a lifecycle
-      // callback must not create a second error path during teardown.
+      // 初始化错误已经由 FutureBuilder 展示；生命周期回调在释放期间不能
+      // 再创建第二条错误路径。
     }
   }
 
@@ -111,7 +113,10 @@ final class _CurrentProjectRuntimeView extends StatefulWidget {
 
 final class _CurrentProjectRuntimeViewState
     extends State<_CurrentProjectRuntimeView> {
+  /// 页面本地项目投影；运行时更新后通过 setState 刷新列表和标题。
   late MixProject _project = widget.runtime.project;
+
+  /// 页面本地轨道顺序投影，播放器状态仍由会话控制器单独提供。
   late List<ProjectTrack> _tracks = List<ProjectTrack>.of(
     widget.runtime.tracks,
   );

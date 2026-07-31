@@ -1,4 +1,4 @@
-// 定义与具体音频插件无关的播放器边界。
+// 定义与具体音频插件无关的播放器边界，供应用层和基础设施层共同使用。
 
 import 'dart:async';
 
@@ -82,7 +82,7 @@ final class TrackPlaybackSnapshot {
   /// 当前播放阶段。
   final TrackPlaybackPhase phase;
 
-  /// 是否仍有播放意图，尤其用于 buffering 聚合计数。
+  /// 是否仍有播放意图，尤其用于“缓冲中”状态的聚合计数。
   final bool playRequested;
 
   /// 当前独立播放位置。
@@ -94,7 +94,7 @@ final class TrackPlaybackSnapshot {
   /// 后端可选提供的缓冲位置。
   final Duration? bufferedPosition;
 
-  /// master、track volume 与 mute 合成后的实际音量。
+  /// 主音量、轨道音量与静音状态合成后的实际输出音量。
   final double effectiveVolume;
 
   /// 当前轨道的结构化失败。

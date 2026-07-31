@@ -8,11 +8,10 @@ import 'package:layered_audio/features/mix_session/application/mix_session_contr
 import 'package:layered_audio/features/mix_session/application/track_controller.dart';
 import 'package:layered_audio/features/mix_session/domain/value_objects.dart';
 
-/// Independent mute and saved-track-volume region.
+/// 单独更新的静音与已保存轨道音量区域。
 ///
-/// The percentage intentionally reflects [TrackControllerState.trackVolume],
-/// not the effective player output. Master-volume composition remains outside
-/// the presentation layer.
+/// 百分比有意反映 [TrackControllerState.trackVolume]，而不是播放器的实际
+/// 输出音量；主音量合成仍由界面层之外的应用逻辑负责。
 final class TrackVolumeControl extends StatefulWidget {
   const TrackVolumeControl({
     required this.session,
@@ -23,21 +22,40 @@ final class TrackVolumeControl extends StatefulWidget {
   }) : assert(samplePeriod >= const Duration(milliseconds: 200)),
        assert(samplePeriod <= const Duration(milliseconds: 500));
 
+  /// 读取和修改单轨保存音量的会话控制器。
   final MixSessionController session;
+
+  /// 本组件只负责的轨道身份。
   final ProjectTrackId trackId;
+
+  /// 音量状态采样周期，避免无关位置 tick 重建滑块。
   final Duration samplePeriod;
+
+  /// 测试和性能诊断使用的区域构建回调。
   final void Function(String region)? onBuildRegion;
 
   @override
   State<TrackVolumeControl> createState() => _TrackVolumeControlState();
 }
 
+/// 以有限采样频率订阅轨道音量状态，避免高频播放器快照重建滑块。
 final class _TrackVolumeControlState extends State<TrackVolumeControl> {
+  /// 当前绘制的音量和静音投影。
   late _VolumePresentation _presentation;
+
+  /// 等待下一次采样提交的最新投影。
   _VolumePresentation? _latestPresentation;
+
+  /// 当前单轨状态订阅。
   StreamSubscription<TrackControllerState>? _subscription;
+
+  /// 仅用于界面采样，不改变播放器节奏。
   Timer? _sampleTimer;
+
+  /// 重新绑定后递增，屏蔽旧订阅的迟到事件。
   var _connectionEpoch = 0;
+
+  /// Widget 释放标记，防止异步订阅继续触碰状态。
   var _disposed = false;
 
   @override
@@ -181,6 +199,7 @@ final class _TrackVolumeControlState extends State<TrackVolumeControl> {
   }
 }
 
+/// 音量区域所需的最小状态投影，只包含保存音量和静音标记。
 final class _VolumePresentation {
   const _VolumePresentation({required this.trackVolume, required this.muted});
 

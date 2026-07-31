@@ -39,10 +39,13 @@ final class AggregateResumePlan {
     required this.epoch,
   }) : trackIds = Set<ProjectTrackId>.unmodifiable(trackIds);
 
+  /// 聚合暂停时捕获的、允许用户下一次播放恢复的轨道集合。
   final Set<ProjectTrackId> trackIds;
+
+  /// 每次新的聚合捕获递增的版本，帮助调用方识别陈旧计划。
   final int epoch;
 
-  /// 显式移除一条轨道，保留原计划 epoch 以便异步命令防陈旧。
+  /// 显式移除一条轨道，保留原计划版本以便异步命令防止陈旧。
   AggregateResumePlan without(ProjectTrackId trackId) {
     return AggregateResumePlan(
       trackIds: {...trackIds}..remove(trackId),
@@ -51,7 +54,7 @@ final class AggregateResumePlan {
   }
 }
 
-/// 系统中断恢复计划，拥有独立中断身份、epoch 和用户 opt-out 集合。
+/// 系统中断恢复计划，拥有独立中断身份、版本和用户主动退出集合。
 final class InterruptionResumePlan {
   InterruptionResumePlan({
     required Iterable<ProjectTrackId> trackIds,
@@ -61,15 +64,23 @@ final class InterruptionResumePlan {
   }) : trackIds = Set<ProjectTrackId>.unmodifiable(trackIds),
        optedOutTrackIds = Set<ProjectTrackId>.unmodifiable(optedOutTrackIds);
 
+  /// 系统中断开始时捕获的可听轨道集合。
   final Set<ProjectTrackId> trackIds;
+
+  /// 当前系统中断的外部身份，用于匹配开始和结束事件。
   final String interruptionId;
+
+  /// 与会话生命周期同步的恢复计划版本。
   final int epoch;
+
+  /// 用户明确选择保持暂停的轨道，不参与自动恢复候选。
   final Set<ProjectTrackId> optedOutTrackIds;
 
+  /// 同时属于捕获集合且没有被用户退出的轨道。
   Set<ProjectTrackId> get eligibleTrackIds =>
       trackIds.difference(optedOutTrackIds);
 
-  /// 记录用户明确保持暂停的轨道，即使后端已经处于 paused。
+  /// 记录用户明确保持暂停的轨道，即使后端已经处于暂停状态。
   InterruptionResumePlan keepPaused(ProjectTrackId trackId) {
     return InterruptionResumePlan(
       trackIds: trackIds,
@@ -90,8 +101,8 @@ final class InterruptionResumePlan {
   }
 }
 
-/// 平台能力先于文件操作公开，Web 的 session-only 能力不会伪装成持久化。
-/// 应用内部多轨混音策略；不承诺与其他 App 同时输出。
+/// 平台能力先于文件操作公开，Web 的仅当前会话能力不会伪装成持久化能力。
+/// 应用内部采用多轨混音策略；不承诺与其他应用同时输出。
 enum AudioPolicy { applicationMixing, exclusive }
 
 enum AudioPolicyFidelity { exact, bestEffort, unsupported }
@@ -111,7 +122,7 @@ enum BackgroundPlaybackAvailability {
   available,
 }
 
-/// 系统媒体 play/pause 控制在当前平台和验证阶段的状态。
+/// 系统媒体播放/暂停控制在当前平台和验证阶段的状态。
 enum SystemMediaControlAvailability {
   /// 平台不提供系统媒体控制。
   unavailable,
@@ -143,6 +154,7 @@ typedef CapabilityEvidenceStatus = PlatformCapabilityEvidenceStatus;
 typedef BackgroundPlaybackSupport = BackgroundPlaybackAvailability;
 typedef SystemMediaControlSupport = SystemMediaControlAvailability;
 
+/// 描述当前平台可以安全向界面和应用层声明的能力集合。
 final class PlatformCapabilities {
   const PlatformCapabilities({
     required this.durableManagedImport,
@@ -162,11 +174,22 @@ final class PlatformCapabilities {
     this.evidenceStatus = PlatformCapabilityEvidenceStatus.notApplicable,
   });
 
+  /// 是否可以将文件复制到应用托管目录并跨重启恢复。
   final bool durableManagedImport;
+
+  /// 是否只支持当前会话中的文件引用。
   final bool sessionOnlyFilePlayback;
+
+  /// 是否能从数据库恢复项目、轨道和播放检查点。
   final bool restartRecovery;
+
+  /// 当前平台是否可以播放本地媒体。
   final bool localMediaPlayback;
+
+  /// 应用内音频混音策略在当前平台的保真度。
   final AudioPolicyFidelity audioPolicyFidelity;
+
+  /// 当前能力声明是否仍处于实验阶段。
   final bool experimental;
 
   /// 后台播放的可用性和验证状态。
@@ -216,7 +239,7 @@ final class PlatformCapabilities {
       systemMediaControlAvailability ==
       SystemMediaControlAvailability.available;
 
-  /// Creates a capability snapshot for an adapter initialization outcome.
+  /// 根据平台适配器的初始化结果创建能力快照。
   PlatformCapabilities copyWith({
     bool? durableManagedImport,
     bool? sessionOnlyFilePlayback,
@@ -293,8 +316,8 @@ final class PlatformCapabilities {
     evidenceStatus: PlatformCapabilityEvidenceStatus.verified,
   );
 
-  /// iOS adapter is implemented but remains unverified until physical-device
-  /// acceptance is executed; this is the truthful development default.
+  /// iOS 适配器已经实现，但在实体设备验收完成前仍标记为未验证；这是开发
+  /// 阶段应使用的真实能力声明。
   static const PlatformCapabilities
   iosImplementedButUnverified = PlatformCapabilities(
     durableManagedImport: true,
@@ -351,7 +374,7 @@ final class PlatformCapabilities {
   );
 }
 
-/// 只在应用层计算每条播放器的有效音量，不假设平台有 master bus。
+/// 只在应用层计算每条播放器的有效音量，不假设平台提供主混音总线。
 double effectiveVolume({
   required values.Volume master,
   required values.Volume track,
@@ -364,7 +387,7 @@ double effectiveVolume({
   );
 }
 
-/// 按规格统计 playing 和 play-requested buffering，不推导共同时间轴。
+/// 按规格统计正在播放和请求播放的缓冲中轨道，不推导共同时间轴。
 int playingCount(Iterable<TrackPlaybackSnapshot> snapshots) {
   return snapshots
       .where(
@@ -376,7 +399,7 @@ int playingCount(Iterable<TrackPlaybackSnapshot> snapshots) {
       .length;
 }
 
-/// 纯函数推导聚合状态，避免 Widget 从图标反推 resume 语义。
+/// 用纯函数推导聚合状态，避免 Widget 从图标反向推断恢复语义。
 MasterPlaybackState deriveMasterPlaybackState({
   required Iterable<TrackPlaybackSnapshot> snapshots,
   required AggregateTransportMode transportMode,

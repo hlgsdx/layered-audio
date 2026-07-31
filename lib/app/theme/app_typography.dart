@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:layered_audio/app/theme/app_colors.dart';
 
-/// Typography that relies on the platform sans-serif stack without a font
-/// dependency.
+/// 不引入额外字体依赖、直接使用平台无衬线字体栈的排版令牌。
 abstract final class AppTypography {
   static const List<FontFeature> tabularFigures = <FontFeature>[
     FontFeature.tabularFigures(),

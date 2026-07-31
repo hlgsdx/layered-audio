@@ -8,9 +8,9 @@ import 'package:layered_audio/features/mix_session/application/mix_session_contr
 import 'package:layered_audio/features/mix_session/domain/player_contracts.dart';
 import 'package:layered_audio/features/mix_session/domain/session_state.dart';
 
-/// Result of a remote aggregate command, including deterministic generation
-/// rejection. The plugin-neutral adapter receives only the void callbacks from
-/// [SystemMediaSessionBinding]; application callers can inspect this result.
+/// 一次系统远程聚合命令的结果，同时表达确定性的 generation 拒绝原因。
+/// 插件中立适配器只接收 [SystemMediaSessionBinding] 中的 void 回调；应用调用
+/// 方则可以读取此结果判断命令是否真正生效。
 enum BackgroundMediaCommandStatus {
   applied,
   rejectedStaleGeneration,
@@ -32,41 +32,59 @@ final class BackgroundMediaCommandResult {
     BackgroundMediaCommandStatus status,
   ) : this(status: status);
 
+  /// 命令是否在当前 generation 上被会话协调器接受。
   final BackgroundMediaCommandStatus status;
+
+  /// 被接受时的逐轨命令结果；被拒绝时为空。
   final SessionCommandResult? sessionResult;
 
+  /// 是否已进入当前绑定的会话命令执行阶段。
   bool get accepted => status == BackgroundMediaCommandStatus.applied;
 
+  /// 被接受的聚合命令是否至少有一条轨道失败。
   bool get hasFailure => sessionResult?.hasFailure ?? false;
 
+  /// 被接受的聚合命令是否只部分成功。
   bool get isPartialSuccess => sessionResult?.isPartialSuccess ?? false;
 }
 
-/// Owns one generation-bound project/session projection and its remote hooks.
+/// 拥有一个按 generation 绑定的项目/会话投影及其系统远程回调。
 ///
-/// [MixSessionController] remains the serialization and typed resume-plan
-/// owner. This coordinator serializes media-session lifecycle/publication work,
-/// checks the binding generation before and after controller calls, and never
-/// calls an individual track controller.
+/// [MixSessionController] 仍负责命令串行化和类型化恢复计划。本协调器只串行
+/// 化系统媒体会话的生命周期与发布工作，在调用会话控制器前后检查绑定
+/// generation，绝不直接调用单轨控制器。
 final class BackgroundMediaCoordinator {
   BackgroundMediaCoordinator({required SystemMediaSession mediaSession})
     : _mediaSession = mediaSession;
 
+  /// 平台系统媒体会话适配器。
   final SystemMediaSession _mediaSession;
+
+  /// 系统媒体生命周期与远程命令共用的串行队列。
   Future<void> _commandTail = Future<void>.value();
+
+  /// 已失效但仍需按顺序解除的旧绑定。
   final List<_BackgroundMediaBinding> _retiringBindings =
       <_BackgroundMediaBinding>[];
+
+  /// 当前唯一有效的项目绑定。
   _BackgroundMediaBinding? _activeBinding;
+
+  /// 发放给绑定的单调 generation。
   int _nextGeneration = 0;
+
+  /// 绑定请求版本，用于让尚未完成的旧 bind 自我失效。
   int _bindingRequest = 0;
+
+  /// 关闭后拒绝新绑定和远程命令。
   bool _disposed = false;
 
   int? get activeGeneration => _activeBinding?.generation;
 
   bool get isBound => _activeBinding != null;
 
-  /// Binds exactly one project/session. A new request immediately invalidates
-  /// callbacks from the old generation, even while its backend command drains.
+  /// 只绑定一个项目/会话。新请求会立即使旧 generation 的回调失效，即使旧
+  /// 后端命令仍在排队收尾。
   Future<void> bindProject({
     required MixProject project,
     required MixSessionController session,
@@ -120,17 +138,17 @@ final class BackgroundMediaCoordinator {
     });
   }
 
-  /// Handles a remote play callback from a particular media-session binding.
+  /// 处理来自指定系统媒体绑定的远程播放回调。
   Future<BackgroundMediaCommandResult> remotePlay({required int generation}) {
     return _remoteCommand(generation: generation, play: true);
   }
 
-  /// Handles a remote pause callback from a particular media-session binding.
+  /// 处理来自指定系统媒体绑定的远程暂停回调。
   Future<BackgroundMediaCommandResult> remotePause({required int generation}) {
     return _remoteCommand(generation: generation, play: false);
   }
 
-  /// Invalidates the active project and unpublishes its item.
+  /// 使当前项目绑定失效，并撤销其系统媒体项目发布。
   Future<void> unbind({int? generation}) async {
     _ensureActive();
     final active = _activeBinding;
@@ -143,7 +161,7 @@ final class BackgroundMediaCoordinator {
     await _serialize(_detachRetiringBindings);
   }
 
-  /// Detaches system state before the adapter is disposed.
+  /// 在适配器释放前解除系统媒体状态绑定。
   Future<void> shutdown() async {
     if (_disposed) {
       return;
@@ -159,8 +177,8 @@ final class BackgroundMediaCoordinator {
 
   Future<void> dispose() => shutdown();
 
-  /// Waits for queued state projections/lifecycle operations in tests and
-  /// application shutdown code without exposing the internal command tail.
+  /// 等待测试或应用关闭时已经排队的状态投影/生命周期操作完成，但不暴露
+  /// 内部命令尾部 Future。
   Future<void> flush() => _commandTail;
 
   Future<BackgroundMediaCommandResult> _remoteCommand({
@@ -213,9 +231,8 @@ final class BackgroundMediaCoordinator {
     });
   }
 
-  /// Adapter callbacks are intentionally void. A stale or inactive system
-  /// callback is safely ignored; application tests can call remotePlay/pause
-  /// directly when they need the structured rejection result.
+  /// 适配器回调有意保持 void。陈旧或非活动系统回调会被安全忽略；需要结构化
+  /// 拒绝结果时，应用测试可以直接调用 remotePlay/remotePause。
   Future<void> _remoteCallback({
     required int generation,
     required bool play,
@@ -233,8 +250,8 @@ final class BackgroundMediaCoordinator {
     if (_shouldClear(state)) {
       binding.mediaItemActive = false;
     } else if (!binding.mediaItemActive && state.playingCount > 0) {
-      // A successful individual UI play or aggregate UI play is visible only
-      // through this state stream, so it is the activation source of truth.
+      // 单轨界面播放或聚合界面播放的成功结果只会通过此状态流体现，因此
+      // 状态流是媒体项目激活状态的唯一事实来源。
       binding.mediaItemActive = true;
     }
     unawaited(
@@ -256,6 +273,7 @@ final class BackgroundMediaCoordinator {
       return;
     }
     final snapshot = _snapshotFor(binding, state);
+    // 相同快照不重复触发系统媒体更新，减少平台通道和后台通知抖动。
     if (snapshot == binding.lastSnapshot) {
       return;
     }
@@ -342,6 +360,7 @@ final class BackgroundMediaCoordinator {
   Future<void> _detachRetiringBindings() async {
     while (_retiringBindings.isNotEmpty) {
       final binding = _retiringBindings.removeAt(0);
+      // 先取消状态订阅，再发布 idle 并按 generation 解绑定，防止旧状态复活。
       await binding.subscription?.cancel();
       if (!binding.isBound) {
         continue;
@@ -386,9 +405,16 @@ final class _BackgroundMediaBinding {
     required this.coordinator,
   });
 
+  /// 绑定创建时分配且不会复用的 generation。
   final int generation;
+
+  /// 被投影到系统媒体控制面的项目元数据。
   final MixProject project;
+
+  /// 接收系统 play/pause 聚合命令的会话控制器。
   final MixSessionController session;
+
+  /// 回调需要回到外层协调器进行 generation 校验。
   final BackgroundMediaCoordinator coordinator;
   late final SystemMediaSessionBinding publicBinding =
       SystemMediaSessionBinding(
@@ -402,10 +428,19 @@ final class _BackgroundMediaBinding {
         ),
       );
 
+  /// 当前项目的状态订阅。
   StreamSubscription<MixSessionState>? subscription;
+
+  /// 最近收到的会话快照，作为排队发布时的最新值。
   MixSessionState? latestState;
+
+  /// 最近一次成功发布的系统媒体快照，用于去重。
   ProjectMediaSessionSnapshot? lastSnapshot;
+
+  /// 是否已经有可听轨道，决定是否展示系统远程控制。
   bool mediaItemActive = false;
+
+  /// 底层适配器是否完成了这次绑定。
   bool isBound = false;
 
   static SystemMediaPlaybackState _stateForBinding(

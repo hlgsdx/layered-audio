@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:layered_audio/core/ids/validated_ids.dart';
 import 'package:layered_audio/features/mix_session/domain/player_contracts.dart';
 
-/// Machine-readable result categories emitted by the disposable backend harness.
+/// 可供自动化读取的后端兼容性结果类别。
 enum CompatibilityHarnessStatus {
   success,
   partialFailure,
@@ -27,7 +27,7 @@ extension CompatibilityHarnessStatusWireName on CompatibilityHarnessStatus {
   };
 }
 
-/// Validated fixture-to-player mappings loaded from `manifest.json`.
+/// 从 `manifest.json` 加载并校验过的测试样例与播放器映射。
 final class CompatibilityFixtureManifest {
   CompatibilityFixtureManifest._(this._scenarios, this._durations);
 
@@ -116,7 +116,7 @@ final class CompatibilityFixtureManifest {
     return files;
   }
 
-  /// Returns the declared duration for [fileName], or `null` when omitted.
+  /// 返回 [fileName] 声明的时长；样例没有声明时返回 `null`。
   Duration? durationFor(String fileName) {
     if (!_durations.containsKey(fileName)) {
       throw ArgumentError.value(
@@ -254,10 +254,10 @@ final class CompatibilityHarnessReport {
   };
 }
 
-/// Runs the same application contract against independently created players.
+/// 使用彼此独立创建的播放器实例执行同一套应用层契约。
 ///
-/// This class deliberately knows only `TrackPlayer` and related application
-/// contracts.  A concrete backend is supplied by the Flutter runner boundary.
+/// 此类有意只认识 `TrackPlayer` 及相关应用层契约，具体后端由 Flutter 运行
+/// 器边界注入。
 final class TrackPlayerCompatibilityHarness {
   TrackPlayerCompatibilityHarness({
     required this.playerFactory,
@@ -275,7 +275,7 @@ final class TrackPlayerCompatibilityHarness {
   final String backendName;
   final String platformName;
 
-  /// Allows for container time-base rounding and codec encoder padding.
+  /// 为容器时间基舍入和编码器填充预留的时长误差范围。
   static const Duration durationTolerance = Duration(milliseconds: 250);
 
   Future<CompatibilityHarnessReport> runAll() async {

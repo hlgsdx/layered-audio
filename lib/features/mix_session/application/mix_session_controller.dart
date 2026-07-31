@@ -8,19 +8,22 @@ import 'package:layered_audio/features/mix_session/domain/player_contracts.dart'
 import 'package:layered_audio/features/mix_session/domain/session_state.dart';
 import 'package:layered_audio/features/mix_session/domain/value_objects.dart';
 
-/// 一条聚合命令对每个轨道的结果，不因单轨失败而短路 sibling。
+/// 一条聚合命令对每个轨道的结果，不因单轨失败而中断其他轨道。
 final class SessionCommandResult {
   const SessionCommandResult(this.outcomes);
 
+  /// 每条参与轨道对应的失败；值为 null 表示该轨道命令成功完成。
   final Map<ProjectTrackId, ApplicationFailure?> outcomes;
 
+  /// 是否至少有一条轨道失败。
   bool get hasFailure => outcomes.values.any((failure) => failure != null);
 
+  /// 是否同时存在成功轨道和失败轨道。
   bool get isPartialSuccess =>
       hasFailure && outcomes.values.any((failure) => failure == null);
 }
 
-/// 当前项目的运行时会话快照，UI 只订阅聚合字段或单轨字段。
+/// 当前项目的运行时会话快照，界面只订阅聚合字段或单轨字段。
 final class MixSessionState {
   const MixSessionState({
     required this.projectId,
@@ -32,21 +35,34 @@ final class MixSessionState {
     required this.capabilities,
   });
 
+  /// 当前项目身份。
   final ProjectId projectId;
+
+  /// 当前项目级主音量。
   final Volume masterVolume;
+
+  /// 按轨道身份索引的不可变运行时状态。
   final Map<ProjectTrackId, TrackControllerState> trackStates;
+
+  /// 当前聚合传输语义，例如主控暂停或系统中断暂停。
   final AggregateTransportMode transportMode;
+
+  /// 用户主控暂停产生的待恢复计划。
   final AggregateResumePlan? aggregateResumePlan;
+
+  /// 系统中断产生的独立待恢复计划。
   final InterruptionResumePlan? interruptionResumePlan;
+
+  /// 当前平台可安全声明的能力集合。
   final PlatformCapabilities capabilities;
 
-  /// 聚合状态由纯函数从轨道快照和显式 transport mode 推导。
+  /// 聚合状态由纯函数根据轨道快照和显式传输模式推导。
   MasterPlaybackState get masterPlaybackState => deriveMasterPlaybackState(
     snapshots: trackStates.values.map((state) => state.snapshot),
     transportMode: transportMode,
   );
 
-  /// playing 和 requested buffering 的轨道数量，不是共同时间轴。
+  /// 正在播放以及“请求播放的缓冲中”轨道数量，不是共同时间轴。
   int get playingCount => playingCountFromSnapshots(
     trackStates.values.map((state) => state.snapshot),
   );
@@ -72,30 +88,62 @@ final class MixSessionController {
   }
 
   final ProjectId _projectId;
+
+  /// 用于创建每条轨道独立播放器的工厂。
   final TrackPlayerFactory _playerFactory;
+
+  /// 启动时冻结的平台能力快照。
   final PlatformCapabilities _capabilities;
+
+  /// 主音量拖动的合并窗口，避免每个指针事件都调用所有播放器。
   final Duration masterVolumeUpdateWindow;
+
+  /// 主音量应用成功后写入持久化检查点的回调。
   final Future<void> Function(Volume volume)? onMasterVolumeChanged;
+
+  /// 当前项目的轨道控制器；每个轨道恰好对应一个播放器控制边界。
   final Map<ProjectTrackId, TrackController> _controllers =
       <ProjectTrackId, TrackController>{};
+
+  /// 各轨道状态订阅，随轨道增删同步建立和取消。
   final Map<ProjectTrackId, StreamSubscription<TrackControllerState>>
   _subscriptions = <ProjectTrackId, StreamSubscription<TrackControllerState>>{};
+
+  /// 聚合状态流；只发布会影响主控或轨道列表的低频变化。
   final StreamController<MixSessionState> _stateController =
       StreamController<MixSessionState>.broadcast(sync: true);
+
+  /// 最近一次发布给调用方的聚合快照。
   MixSessionState? _state;
+
+  /// 当前项目级主音量的内存值。
   Volume _masterVolume;
+
+  /// 聚合控制的显式运输模式。
   AggregateTransportMode _transportMode = AggregateTransportMode.idle;
+
+  /// 主控暂停捕获的恢复集合。
   AggregateResumePlan? _aggregateResumePlan;
+
+  /// 系统中断捕获的恢复集合。
   InterruptionResumePlan? _interruptionResumePlan;
+
+  /// 用于标识恢复计划生命周期的单调版本。
   int _epoch = 0;
+
+  /// 所有聚合命令共享的串行尾部，保证异步操作按提交顺序执行。
   Future<void> _commandTail = Future<void>.value();
+
+  /// 正在等待防抖窗口结束的主音量批次。
   _MasterVolumeBatch? _masterVolumeBatch;
+
+  /// 释放后拒绝新命令并停止状态发布。
   bool _disposed = false;
 
   /// 当前会话的不可变聚合状态。
   MixSessionState get state => _state!;
 
-  /// 聚合 UI 订阅，不包含高频单轨位置字段以外的业务扩散。
+  /// 聚合界面订阅，不把高频单轨位置字段扩散到整个轨道列表。
   Stream<MixSessionState> get states => _stateController.stream;
 
   /// 提供单轨高频状态流，轨道卡片不需要订阅整个会话快照。
@@ -168,7 +216,7 @@ final class MixSessionController {
     });
   }
 
-  /// 只修改轨道保存音量，不改变其他轨道或 master volume。
+  /// 只修改轨道保存音量，不改变其他轨道或项目主音量。
   Future<void> setTrackVolume(ProjectTrackId trackId, Volume volume) async {
     await _serialize(() async {
       _ensureActive();
@@ -197,7 +245,7 @@ final class MixSessionController {
     });
   }
 
-  /// 启动恢复无法解析某条资产时，只标记对应轨道，不中止 sibling 初始化。
+  /// 启动恢复无法解析某条资产时，只标记对应轨道，不中止其他轨道初始化。
   Future<void> markTrackFailure(
     ProjectTrackId trackId,
     ApplicationFailure failure,
@@ -237,7 +285,7 @@ final class MixSessionController {
     });
   }
 
-  /// 无计划时播放全部可用轨道；有计划时只消费中断优先的捕获集合。
+  /// 无计划时播放全部可用轨道；有计划时优先消费中断捕获的轨道集合。
   Future<SessionCommandResult> playAll() async {
     return _serialize(() async {
       _ensureActive();
@@ -260,7 +308,7 @@ final class MixSessionController {
     });
   }
 
-  /// 原子捕获 playing/requested-buffering 轨道，再暂停捕获集合。
+  /// 原子捕获正在播放或请求播放的缓冲中轨道，再暂停捕获集合。
   Future<SessionCommandResult> pauseAll() async {
     return _serialize(() async {
       _ensureActive();
@@ -280,7 +328,7 @@ final class MixSessionController {
     });
   }
 
-  /// 停止所有 live player、清理两种计划并采用零位置语义。
+  /// 停止所有活动播放器，清理两种恢复计划并采用零位置语义。
   Future<SessionCommandResult> stopAll() async {
     return _serialize(() async {
       _ensureActive();
@@ -297,7 +345,7 @@ final class MixSessionController {
     });
   }
 
-  /// 系统中断只捕获当前可听集合，不自动合并旧 aggregate plan。
+  /// 系统中断只捕获当前可听集合，不自动合并旧的聚合恢复计划。
   Future<SessionCommandResult> beginInterruption({
     required String interruptionId,
   }) async {
@@ -323,7 +371,7 @@ final class MixSessionController {
     });
   }
 
-  /// 中断结束不发出 play，保留计划等待用户明确操作。
+  /// 中断结束不自动发出播放命令，保留计划等待用户明确操作。
   Future<void> endInterruption() async {
     await _serialize(() async {
       _ensureActive();
@@ -334,8 +382,8 @@ final class MixSessionController {
     });
   }
 
-  /// Master volume 逐轨 fan-out；连续滑块值在 75ms 窗口内合并为最后一次
-  /// player 更新，持久化回调也只收到该批次的最终值。
+  /// 主音量逐轨分发；连续滑块值在 75ms 窗口内合并为最后一次播放器更新，
+  /// 持久化回调也只收到该批次的最终值。
   Future<SessionCommandResult> setMasterVolume(Volume volume) async {
     _ensureActive();
     final completer = Completer<SessionCommandResult>();
@@ -352,7 +400,7 @@ final class MixSessionController {
     return completer.future;
   }
 
-  /// 在生命周期 checkpoint 前等待当前 master-volume player 批次完成。
+  /// 在生命周期检查点前等待当前主音量播放器批次完成。
   Future<SessionCommandResult?> flushPendingMasterVolume() async {
     final batch = _masterVolumeBatch;
     if (batch == null || batch.waiters.isEmpty) {
@@ -361,7 +409,7 @@ final class MixSessionController {
     return batch.waiters.first.future;
   }
 
-  /// 释放项目内所有播放器和订阅，调用可重复执行。
+  /// 释放项目内所有播放器和订阅，重复调用保持安全。
   Future<void> dispose() async {
     if (_disposed) {
       return;
@@ -379,7 +427,7 @@ final class MixSessionController {
         await controller.dispose();
       }
       _controllers.clear();
-      // UI 订阅可能在下一帧才取消，不能让它阻塞整个项目运行时释放。
+      // 界面订阅可能在下一帧才取消，不能让它阻塞整个项目运行时的释放。
       unawaited(_stateController.close());
     });
   }
@@ -429,6 +477,7 @@ final class MixSessionController {
         continue;
       }
       try {
+        // 逐轨 await 而非 fail-fast，确保一条坏轨不会阻止其他轨道响应聚合命令。
         await action(controller);
         outcomes[id] = controller.state.snapshot.failure;
       } catch (error, stackTrace) {
@@ -447,6 +496,7 @@ final class MixSessionController {
 
   Future<void> _runMasterVolumeBatch(_MasterVolumeBatch batch) async {
     try {
+      // 防抖期间只保留最后音量；旧批次完成前的新请求会共享同一组等待者。
       await Future<void>.delayed(masterVolumeUpdateWindow);
       if (!identical(_masterVolumeBatch, batch)) {
         return;
@@ -536,6 +586,7 @@ final class MixSessionController {
   }
 
   bool _aggregateStateChanged(MixSessionState? previous, MixSessionState next) {
+    // 位置、缓冲位置和实际音量属于单轨高频状态，不应让主控区域重建。
     if (previous == null ||
         previous.masterVolume != next.masterVolume ||
         previous.transportMode != next.transportMode ||
@@ -576,12 +627,15 @@ final class MixSessionController {
 final class _MasterVolumeBatch {
   _MasterVolumeBatch(this.volume);
 
+  /// 防抖窗口结束时最终要应用的音量。
   Volume volume;
+
+  /// 调用方等待本批次结果的 Future；最终结果广播给所有等待者。
   final List<Completer<SessionCommandResult>> waiters =
       <Completer<SessionCommandResult>>[];
 }
 
-/// 避免与纯值对象中的同名函数冲突，同时保持 session API 自解释。
+/// 避免与纯值对象中的同名函数冲突，同时保持会话 API 的语义自解释。
 int playingCountFromSnapshots(Iterable<TrackPlaybackSnapshot> snapshots) {
   return snapshots.where((snapshot) => snapshot.countsAsPlaying).length;
 }

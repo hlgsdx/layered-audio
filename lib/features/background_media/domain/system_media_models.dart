@@ -2,7 +2,7 @@
 
 import 'package:layered_audio/core/ids/validated_ids.dart';
 
-/// 系统媒体会话可能认识的运输控制。
+/// 系统媒体会话可能认识的播放传输控制。
 ///
 /// 当前产品只会发布 [play] 和 [pause]。其余值保留在领域模型中，方便
 /// 测试明确断言它们不会被投影到系统控制面板。

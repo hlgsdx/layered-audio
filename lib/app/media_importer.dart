@@ -4,6 +4,7 @@ import 'package:layered_audio/features/media_library/application/media_cleanup_m
 
 /// 根运行时使用的导入边界，不把 dart:io 或选择器插件类型带入 Web 组合层。
 abstract interface class AppMediaImporter {
+  /// 选择并导入一批文件；每个文件的结果独立返回，不因单项失败回滚整批。
   Future<ImportBatchResult> importIntoProject({
     required ProjectId projectId,
     ImportCancellationToken? cancellationToken,

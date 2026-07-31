@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// A deliberately neutral layout harness for the Section 1 feasibility spike.
+/// 用于第一阶段可行性验证的中性布局支架。
 ///
-/// This is not the player theme or production card implementation. It fixes
-/// only the component hierarchy and the sizing relationships that the formal
-/// redesign will consume. The session is injected as an identity and is never
-/// created, replaced, or disposed by this presentation-only harness.
+/// 它不是正式播放器主题或生产轨道卡片，只固定正式重设计将复用的组件层级
+/// 和尺寸关系。会话只作为身份值注入，此界面验证组件不会创建、替换或释放
+/// 播放会话。
 final class PlayerLayoutSpike extends StatefulWidget {
   const PlayerLayoutSpike({
     required this.sessionIdentity,

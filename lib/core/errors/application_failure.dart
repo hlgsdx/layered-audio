@@ -277,6 +277,7 @@ Map<String, String> _safeBackgroundMediaDiagnostics({
   required String operation,
   required Map<String, String> additional,
 }) {
+  // 后台媒体错误可能来自系统插件，因此只保留可诊断且不暴露本地路径的信息。
   final safe = <String, String>{
     'platform': _safeDiagnosticValue(platform),
     'operation': _safeDiagnosticValue(operation),
@@ -297,6 +298,7 @@ Map<String, String> _safeBackgroundMediaDiagnostics({
 String _safeDiagnosticValue(String value) => value.trim();
 
 bool _looksSensitiveBackgroundMediaKey(String key) {
+  // 键名本身也参与过滤，避免调用方用任意字段名绕过路径信息保护。
   final normalized = key.toLowerCase();
   return normalized.contains('path') ||
       normalized.contains('locator') ||
@@ -306,6 +308,7 @@ bool _looksSensitiveBackgroundMediaKey(String key) {
 }
 
 bool _looksLikePath(String value) {
+  // 同时覆盖 POSIX、Windows 和 URI 形式，系统媒体元数据不应携带这些值。
   return value.startsWith('/') ||
       value.startsWith('\\') ||
       RegExp(r'^[A-Za-z]:[\\/]').hasMatch(value) ||

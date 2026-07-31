@@ -19,10 +19,19 @@ final class MediaImportService {
   }) : idGenerator = idGenerator ?? MediaAssetIdGenerator(),
        duplicatePolicy = duplicatePolicy ?? const AllowDuplicateImportPolicy();
 
+  /// 提供来源候选的文件选择器边界。
   final LocalFilePicker picker;
+
+  /// 负责流式复制和临时文件补偿的托管存储。
   final ManagedMediaStore mediaStore;
+
+  /// 在复制完成后以事务方式写入资产和项目轨道。
   final ProjectStore projectStore;
+
+  /// 为每个导入候选分配独立资产身份。
   final MediaAssetIdGenerator idGenerator;
+
+  /// 对轻量元数据重复项作出是否继续导入的决策。
   final DuplicateImportPolicy duplicatePolicy;
 
   /// 逐项处理多选结果；单项失败或取消不会撤销此前已完成的项。
@@ -76,6 +85,7 @@ final class MediaImportService {
     required ImportCancellationToken cancellationToken,
     required ImportProgressCallback? onProgress,
   }) async {
+    // 预检只读取文件名、扩展名和轻量元数据，不把完整文件读入 Dart 内存。
     final extension = p
         .extension(candidate.name)
         .replaceFirst('.', '')
@@ -139,6 +149,7 @@ final class MediaImportService {
 
     late final List<DuplicateImportMatch> duplicateMatches;
     try {
+      // 重复提示在复制前完成；它只读取元数据，不读取完整音频内容。
       duplicateMatches = await _findDuplicateMatches(
         candidate: candidate,
         extension: extension,
@@ -166,6 +177,7 @@ final class MediaImportService {
     final assetId = idGenerator.next();
     ManagedMediaFile? managedFile;
     try {
+      // 先把源文件复制到应用托管目录，只有复制完整且尺寸一致后才进入数据库事务。
       managedFile = await mediaStore.copyCandidate(
         candidate: candidate,
         assetId: assetId,
@@ -189,6 +201,7 @@ final class MediaImportService {
     }
 
     if (managedFile.byteSize <= 0) {
+      // 空文件已落盘但仍不能成为资产，先清理最终文件再返回失败。
       await _removeUncommittedFile(managedFile.locator);
       return ImportItemResult(
         fileName: candidate.name,
@@ -202,6 +215,7 @@ final class MediaImportService {
       );
     }
     if (managedFile.byteSize != totalBytes) {
+      // 来源在预检后发生变化时丢弃副本，防止把截断或扩展后的文件登记为原资产。
       await _removeUncommittedFile(managedFile.locator);
       return ImportItemResult(
         fileName: candidate.name,
@@ -229,6 +243,7 @@ final class MediaImportService {
     );
 
     try {
+      // 资产和首个轨道在同一事务中提交；数据库失败时补偿删除已落盘文件。
       final track = await projectStore.insertAssetAndTrack(
         asset: asset,
         projectId: projectId,

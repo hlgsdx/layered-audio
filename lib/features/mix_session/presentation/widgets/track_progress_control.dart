@@ -7,10 +7,10 @@ import 'package:layered_audio/core/ids/validated_ids.dart';
 import 'package:layered_audio/features/mix_session/application/mix_session_controller.dart';
 import 'package:layered_audio/features/mix_session/application/track_controller.dart';
 
-/// A sampled, independently rebuilding progress region for one track.
+/// 单条轨道按采样频率独立重建的进度区域。
 ///
-/// Drag preview is deliberately local: backend position events can continue
-/// arriving without pulling the thumb back until the user releases it.
+/// 拖拽预览状态只保存在本地：用户释放滑块前，后端位置事件可以继续到达，
+/// 但不会把滑块拽回原位置。
 final class TrackProgressControl extends StatefulWidget {
   const TrackProgressControl({
     required this.session,
@@ -21,22 +21,43 @@ final class TrackProgressControl extends StatefulWidget {
   }) : assert(samplePeriod >= const Duration(milliseconds: 200)),
        assert(samplePeriod <= const Duration(milliseconds: 500));
 
+  /// 读取单轨状态并发送定位命令的会话控制器。
   final MixSessionController session;
+
+  /// 本组件只订阅和控制的轨道身份。
   final ProjectTrackId trackId;
+
+  /// 将后端高频位置采样为界面刷新频率。
   final Duration samplePeriod;
+
+  /// 测试和性能诊断使用的区域构建回调。
   final void Function(String region)? onBuildRegion;
 
   @override
   State<TrackProgressControl> createState() => _TrackProgressControlState();
 }
 
+/// 连接单轨快照流并按界面采样周期刷新进度，拖拽时保留本地预览值。
 final class _TrackProgressControlState extends State<TrackProgressControl> {
+  /// 当前真正绘制的采样快照。
   late _ProgressPresentation _sampledPresentation;
+
+  /// 订阅收到的最新快照，等待下一次采样时机。
   _ProgressPresentation? _latestPresentation;
+
+  /// 当前轨道状态订阅。
   StreamSubscription<TrackControllerState>? _subscription;
+
+  /// 驱动采样刷新而非驱动播放器的定时器。
   Timer? _sampleTimer;
+
+  /// 拖拽中的本地预览值；为空时跟随采样状态。
   double? _dragMilliseconds;
+
+  /// 每次重新连接递增，令旧订阅/定时器的迟到回调失效。
   var _connectionEpoch = 0;
+
+  /// Widget 释放后拒绝处理订阅和定时器回调。
   var _disposed = false;
 
   @override
@@ -70,6 +91,7 @@ final class _TrackProgressControlState extends State<TrackProgressControl> {
       }
       _latestPresentation = _ProgressPresentation.fromState(state);
     });
+    // 位置流仍持续接收，但只有定时器把最新投影提交到 Widget 状态。
     _sampleTimer = Timer.periodic(widget.samplePeriod, (_) {
       if (_disposed || connectionEpoch != _connectionEpoch || !mounted) {
         return;
@@ -188,6 +210,7 @@ final class _TrackProgressControlState extends State<TrackProgressControl> {
   }
 }
 
+/// 时长未知时显示的不可定位进度轨道。
 final class _UnknownProgressTrack extends StatelessWidget {
   const _UnknownProgressTrack({required this.color});
 
@@ -211,6 +234,7 @@ final class _UnknownProgressTrack extends StatelessWidget {
   }
 }
 
+/// 使用固定宽度显示时间文本，避免数字变化导致滑块横向跳动。
 final class _TimeSlot extends StatelessWidget {
   const _TimeSlot({required this.value, this.alignEnd = false});
 
@@ -250,6 +274,7 @@ String _formatDuration(Duration duration) {
   return hours == 0 ? '$minutes:$seconds' : '$hours:$minutes:$seconds';
 }
 
+/// 进度组件需要的低频投影，隔离控制器中与进度无关的字段变化。
 final class _ProgressPresentation {
   const _ProgressPresentation({required this.position, required this.duration});
 

@@ -11,6 +11,7 @@ import 'package:layered_audio/features/media_library/infrastructure/persistence/
 db.AppDatabase createDefaultDatabase() {
   return db.AppDatabase(
     LazyDatabase(() async {
+      // 数据库文件与托管媒体共用应用支持目录，但由 Drift 自己管理连接生命周期。
       final directory = await getApplicationSupportDirectory();
       final file = File(p.join(directory.path, 'layered_audio.sqlite'));
       return NativeDatabase.createInBackground(file);

@@ -8,11 +8,10 @@ import 'package:layered_audio/app/theme/player_theme_extension.dart';
 import 'package:layered_audio/features/mix_session/presentation/widgets/long_press_reorder_surface.dart';
 import 'package:layered_audio/features/mix_session/presentation/widgets/track_number_badge.dart';
 
-/// Compact presentation container for one track.
+/// 单条轨道的紧凑界面容器。
 ///
-/// This component composes only visual identity and supplied per-track control
-/// regions. It owns neither a session nor a player, allowing the progress,
-/// transport, and volume regions to retain their independent update cadence.
+/// 此组件只组合视觉身份和调用方提供的单轨控制区域，不拥有会话或播放器，
+/// 从而让进度、传输控制和音量区域保持各自独立的更新频率。
 final class TrackCard extends StatelessWidget {
   const TrackCard({
     required this.trackId,
@@ -35,21 +34,21 @@ final class TrackCard extends StatelessWidget {
     super.key,
   }) : assert(trackId != '');
 
-  /// Presentation identifier used only for stable widget and action keys.
+  /// 仅用于生成稳定 Widget 与操作 key 的界面标识。
   final String trackId;
 
-  /// Zero-based project order, displayed by [TrackNumberBadge].
+  /// 从零开始的项目顺序，由 [TrackNumberBadge] 显示时转换为人类序号。
   final int order;
 
-  /// Exact `MediaAsset.originalName`; this value is never cleaned or derived.
+  /// 精确的 `MediaAsset.originalName`，此值不会被清洗或重新推导。
   final String originalFilename;
 
-  /// Usually an `OverflowFilenameText` supplied by the page.
+  /// 通常由页面提供的 `OverflowFilenameText` 文件名组件。
   final Widget filename;
 
   final TrackCardVisualState visualState;
 
-  /// Independent high-frequency regions, supplied by dedicated components.
+  /// 由专用组件提供、各自独立更新的高频界面区域。
   final Widget? progress;
   final Widget? transport;
   final Widget? volume;
@@ -59,10 +58,10 @@ final class TrackCard extends StatelessWidget {
   final FutureOr<void> Function()? onKeepPaused;
   final FutureOr<void> Function()? onShowDiagnostics;
 
-  /// Starts a pointer reorder only from the non-interactive badge surface.
+  /// 只允许从非交互的编号徽章区域开始指针排序拖拽。
   final int? reorderIndex;
 
-  /// Accessible non-pointer reorder alternatives.
+  /// 面向无障碍和非指针输入的排序替代操作。
   final FutureOr<void> Function()? onMoveUp;
   final FutureOr<void> Function()? onMoveDown;
   final FutureOr<void> Function()? onReorder;
@@ -123,8 +122,7 @@ final class TrackCard extends StatelessWidget {
   }
 }
 
-/// Identity row for [TrackCard], with a flexible filename region and bounded
-/// more-actions region.
+/// [TrackCard] 的身份行，包含可伸缩文件名区域和有界的更多操作区域。
 final class TrackHeader extends StatelessWidget {
   const TrackHeader({
     required this.trackId,
@@ -208,7 +206,7 @@ final class TrackHeader extends StatelessWidget {
   }
 }
 
-/// Bounded trailing overflow menu for existing secondary track behavior.
+/// 位于末尾且尺寸受控的溢出菜单，承载已有的次级轨道操作。
 final class MoreButton extends StatelessWidget {
   const MoreButton({
     required this.trackId,

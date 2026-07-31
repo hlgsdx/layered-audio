@@ -9,12 +9,10 @@ import 'package:layered_audio/features/mix_session/application/mix_session_contr
 import 'package:layered_audio/features/mix_session/domain/session_state.dart';
 import 'package:layered_audio/features/mix_session/domain/value_objects.dart';
 
-/// Fixed aggregate controls for a [MixSessionController].
+/// [MixSessionController] 的固定聚合控制栏。
 ///
-/// This is deliberately a narrow presentation binding: it reads only the
-/// controller's published aggregate state and delegates aggregate commands
-/// unchanged. It does not access player instances, infer resume sets, or
-/// construct a global progress timeline.
+/// 这是一个有意保持狭窄的界面绑定：只读取控制器发布的聚合状态，并原样
+/// 转发聚合命令。它不访问播放器实例、不推导恢复集合，也不构造全局进度轴。
 final class MasterControlDock extends StatelessWidget {
   const MasterControlDock({
     required this.session,
@@ -23,11 +21,15 @@ final class MasterControlDock extends StatelessWidget {
     super.key,
   });
 
+  /// 负责聚合播放状态和主音量命令的会话控制器。
   final MixSessionController session;
 
-  /// Stop is intentionally opt-in and rendered in secondary overflow, never as
-  /// a peer of the aggregate play/pause primary action.
+  /// 停止操作必须显式启用，并放在次级溢出菜单中，不与聚合播放/暂停主操作
+  /// 并列展示。
+  /// 控制是否在次级菜单中暴露停止全部轨道。
   final bool showStopAction;
+
+  /// 测试和性能诊断使用的区域构建回调。
   final void Function(String region)? onBuildRegion;
 
   @override
@@ -70,11 +72,22 @@ final class _MasterControlDockContents extends StatelessWidget {
     this.onBuildRegion,
   });
 
+  /// 只包含主控栏需要的聚合状态投影。
   final _MasterControlDockState state;
+
+  /// 是否显示停止菜单项。
   final bool showStopAction;
+
+  /// 当前主播放/暂停动作。
   final VoidCallback onPlayPause;
+
+  /// 可选的停止全部动作。
   final VoidCallback? onStop;
+
+  /// 将归一化主音量交给会话层批处理。
   final ValueChanged<double> onSetVolume;
+
+  /// 测试和性能诊断使用的区域构建回调。
   final void Function(String region)? onBuildRegion;
 
   @override
@@ -312,7 +325,7 @@ final class _MasterControlDockState {
 bool _isAggregatePlaying(MasterPlaybackState state) =>
     state == MasterPlaybackState.playing || state == MasterPlaybackState.mixed;
 
-/// Localized display text for the existing aggregate-state model.
+/// 将现有聚合状态模型转换为界面显示文本。
 String masterPlaybackStateLabel(MasterPlaybackState state) {
   return switch (state) {
     MasterPlaybackState.idle => '待机',

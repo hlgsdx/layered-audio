@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:layered_audio/app/theme/app_colors.dart';
 
-/// Player-specific visual tokens that do not map directly to [ColorScheme].
+/// 无法直接映射到 [ColorScheme] 的播放器专属视觉令牌。
+///
+/// 轨道编号、状态色以及局部控件颜色都从此扩展读取，避免组件自带一套
+/// 与应用主题脱节的颜色系统。
 @immutable
 final class PlayerThemeExtension extends ThemeExtension<PlayerThemeExtension> {
   const PlayerThemeExtension({

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Corner radii for the compact player component family.
+/// 紧凑播放器组件族共用的圆角令牌。
 abstract final class AppRadii {
   static const BorderRadius card = BorderRadius.all(Radius.circular(16));
   static const BorderRadius control = BorderRadius.all(Radius.circular(14));

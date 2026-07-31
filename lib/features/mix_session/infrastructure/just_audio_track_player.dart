@@ -81,7 +81,7 @@ final class JustAudioTrackPlayer implements TrackPlayer {
         .toLowerCase();
     _emitCurrent();
     try {
-      // Web 只能加载浏览器对象 URL，原生平台继续加载应用托管文件路径。
+      // Web 只能加载浏览器对象 URL；原生平台继续加载应用托管文件路径。
       final duration = kIsWeb
           ? await _player.setAudioSource(
               AudioSource.uri(Uri.parse(source.locator)),
@@ -122,7 +122,8 @@ final class JustAudioTrackPlayer implements TrackPlayer {
     }
     _playRequested = true;
     _emitCurrent();
-    // just_audio 的 play Future 会持续到暂停或自然完成，契约只等待播放请求提交。
+    // just_audio 的 play Future 会持续到暂停或自然完成，应用契约只等待
+    // 播放请求提交，不把整段播放时间占在此调用上。
     unawaited(_playAndCaptureFailure());
   }
 

@@ -2,17 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:layered_audio/app/theme/app_colors.dart';
 import 'package:layered_audio/app/theme/player_theme_extension.dart';
 
-/// The non-interactive identity state rendered by [TrackNumberBadge].
+/// [TrackNumberBadge] 渲染的非交互轨道身份状态。
 ///
-/// Playback ownership deliberately remains outside presentation. Consumers map
-/// their existing track state to this small visual state at the composition
-/// boundary.
+/// 播放所有权有意留在界面层之外；调用方在组合边界把已有轨道状态映射为
+/// 这个小型视觉状态。
 enum TrackCardVisualState { normal, playing, failed, disabled }
 
-/// Ordered visual identity for a track without artwork.
+/// 没有封面图时用于表达轨道顺序的视觉身份。
 ///
-/// The palette is provided by [PlayerThemeExtension] so badges remain part of
-/// the shared player language rather than carrying their own color system.
+/// 调色板由 [PlayerThemeExtension] 提供，使编号徽章属于播放器共用的视觉
+/// 语言，而不是携带一套独立颜色系统。
 final class TrackNumberBadge extends StatelessWidget {
   const TrackNumberBadge({
     required this.order,

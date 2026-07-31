@@ -54,7 +54,7 @@ final class FakeSystemMediaSessionFailurePlan {
       failures[operation];
 }
 
-/// 记录绑定、发布、远程命令和资源生命周期的 plugin-neutral fake。
+/// 记录绑定、发布、远程命令和资源生命周期的插件中立 fake。
 final class FakeSystemMediaSession implements SystemMediaSession {
   /// 创建一个默认不自动初始化的 fake。
   FakeSystemMediaSession({

@@ -12,6 +12,7 @@ import 'package:layered_audio/features/media_library/infrastructure/persistence/
 const bool webManagedMediaImportSupported = false;
 
 Future<AppMediaImporter?> createDefaultMediaImporter(ProjectStore _) async {
+  // Web 的数据库和媒体来源都只在当前浏览器会话有效，故不注入原生导入服务。
   return WebSessionMediaImporter();
 }
 
@@ -23,8 +24,13 @@ final class WebSessionMediaImporter implements AppMediaImporter {
   }) : _picker = picker ?? const FileSelectorLocalFilePicker(),
        _sourceLocator = sourceLocator ?? _defaultSourceLocator;
 
+  /// 浏览器文件选择边界，负责提供当前会话可读的 File/Blob。
   final LocalFilePicker _picker;
+
+  /// 将候选文件映射为播放器可使用的会话定位信息。
   final String? Function(ImportCandidate candidate) _sourceLocator;
+
+  /// 为当前会话创建独立资产身份，避免重复选择覆盖已有对象。
   final MediaAssetIdGenerator _assetIds = MediaAssetIdGenerator();
 
   @override
@@ -58,6 +64,7 @@ final class WebSessionMediaImporter implements AppMediaImporter {
     final token = cancellationToken ?? ImportCancellationToken();
     final results = <ImportItemResult>[];
     for (final candidate in selection.candidates) {
+      // Web 没有原生复制事务；每个候选仍独立预检，失败不会吞掉前项结果。
       if (token.isCancelled) {
         results.add(
           ImportItemResult(fileName: candidate.name, cancelled: true),
@@ -157,6 +164,7 @@ final class WebSessionMediaImporter implements AppMediaImporter {
     );
 
     final assetId = _assetIds.next();
+    // 这里生成的资产和轨道只供当前运行时使用，不会写入 Drift 或承诺重启恢复。
     final now = DateTime.now().toUtc();
     final asset = MediaAsset(
       id: assetId,

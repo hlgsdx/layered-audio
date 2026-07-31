@@ -27,7 +27,7 @@ final class FakeClock implements Clock {
   }
 }
 
-/// fake 记录的命令类型，测试可验证顺序和 sibling 隔离。
+/// fake 记录的命令类型，测试可验证顺序以及轨道之间的隔离。
 enum FakePlayerCommandKind { load, play, pause, stop, seek, setVolume, dispose }
 
 /// 一条不可变 fake 命令记录。
@@ -74,7 +74,7 @@ final class FakeTrackPlayer implements TrackPlayer {
 
   TrackPlaybackSnapshot get snapshot => _snapshot;
 
-  /// 测试主动注入后端事件，验证控制器对 stale/failure 的处理。
+  /// 测试主动注入后端事件，验证控制器对陈旧事件和失败的处理。
   void emit(TrackPlaybackSnapshot snapshot) {
     if (_disposed) {
       return;

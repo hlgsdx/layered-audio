@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Shared colors for the dark compact player visual language.
+/// 紧凑深色播放器共用的颜色令牌。
+///
+/// 颜色集中在此处，组件只引用语义化名称，避免各处散落不可追踪的色值。
 abstract final class AppColors {
   static const Color background = Color(0xFF080A0C);
   static const Color surface = Color(0xFF111417);

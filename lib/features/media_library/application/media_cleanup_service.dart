@@ -12,7 +12,10 @@ final class MediaCleanupService {
     required this.mediaStore,
   });
 
+  /// 读取项目引用关系的数据库服务。
   final ProjectStore projectStore;
+
+  /// 执行托管文件删除和孤儿标记的存储服务。
   final ManagedMediaStore mediaStore;
 
   /// 从所有项目的轨道引用中计算候选，不只看当前项目。
@@ -36,6 +39,7 @@ final class MediaCleanupService {
 
     final results = <MediaCleanupItemResult>[];
     for (final assetId in ids) {
+      // 先在数据库中重新确认“未引用”，防止展示候选后用户又新增轨道。
       final marked = await projectStore.markAssetDeletingIfUnused(assetId);
       if (marked == null) {
         results.add(
@@ -48,6 +52,7 @@ final class MediaCleanupService {
         continue;
       }
       try {
+        // 文件删除成功后再删除资产行；任一步失败都会把资产保留为失败状态。
         await mediaStore.deleteManaged(marked.managedLocator);
         final deleted = await projectStore.deleteAssetIfUnreferenced(assetId);
         if (!deleted) {

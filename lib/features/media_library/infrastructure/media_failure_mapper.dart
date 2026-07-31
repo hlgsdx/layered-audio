@@ -195,6 +195,8 @@ final class MediaFailureMapper {
     Map<String, String> metadata, {
     required bool forImport,
   }) {
+    // 先处理权限、容量和缺失文件等边界失败，再判断音频内容或解码信息。
+    // 同一异常在导入阶段与播放阶段映射到不同的用户语义。
     final message = _lowerMessage(error);
     if (_containsAny(message, <String>[
       'permission denied',
@@ -271,6 +273,7 @@ final class MediaFailureMapper {
     String? managedLocator,
     int? byteSize,
   }) {
+    // 只记录“是否存在 locator”，不记录 locator 本身，避免诊断信息泄露路径。
     return <String, String>{
       'operation': operation,
       if (extension != null && extension.isNotEmpty) 'extension': extension,
@@ -281,8 +284,10 @@ final class MediaFailureMapper {
     };
   }
 
+  /// 将插件异常转换为不区分大小写的文本，兼容不同平台的错误类型。
   static String _lowerMessage(Object error) => error.toString().toLowerCase();
 
+  /// 判断异常文本是否包含任一平台常见关键词。
   static bool _containsAny(String message, Iterable<String> needles) =>
       needles.any(message.contains);
 }

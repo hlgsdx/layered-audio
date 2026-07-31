@@ -5,16 +5,27 @@ import 'package:layered_audio/core/errors/application_failure.dart';
 import 'package:layered_audio/features/background_media/domain/system_media_models.dart';
 import 'package:layered_audio/features/background_media/domain/system_media_session.dart';
 
-/// The concrete mobile media-session adapter. The rest of the application only
-/// sees [SystemMediaSession] and project-level values.
+/// 移动端系统媒体会话的具体适配器；应用其余部分只接触 [SystemMediaSession]
+/// 和项目级值对象，不依赖 audio_service 类型。
 final class AudioServiceSystemMediaSession implements SystemMediaSession {
   AudioServiceSystemMediaSession({required this.platform});
 
+  /// 用于结构化后台媒体诊断的平台名称。
   final String platform;
+
+  /// audio_service 进程级 handler；未初始化或释放后为空。
   _LayeredAudioHandler? _handler;
+
+  /// 当前 generation 对应的应用状态订阅。
   StreamSubscription<SystemMediaPlaybackState>? _stateSubscription;
+
+  /// 当前绑定的系统媒体 generation。
   int? _generation;
+
+  /// 是否已成功完成 audio_service 初始化。
   bool _initialized = false;
+
+  /// 释放后拒绝新的初始化、绑定和发布。
   bool _disposed = false;
 
   @override
@@ -142,9 +153,8 @@ final class AudioServiceSystemMediaSession implements SystemMediaSession {
     _stateSubscription = null;
     _handler?.clearCommands(generation: _generation);
     _generation = null;
-    // audio_service owns a process-wide handler and intentionally has no
-    // public teardown API. Clearing callbacks prevents post-disposal player
-    // mutations while the process is winding down.
+    // audio_service 持有进程级 handler，且有意不提供公开的销毁 API。清空回调
+    // 可以避免进程收尾期间仍有回调修改已经释放的播放器状态。
     _handler = null;
   }
 
@@ -172,9 +182,16 @@ final class AudioServiceSystemMediaSession implements SystemMediaSession {
 final class _LayeredAudioHandler extends BaseAudioHandler {
   _LayeredAudioHandler({required this.platform});
 
+  /// 用于将系统命令失败映射为平台诊断字段。
   final String platform;
+
+  /// 当前 generation 的播放回调。
   Future<void> Function()? _onPlay;
+
+  /// 当前 generation 的暂停回调。
   Future<void> Function()? _onPause;
+
+  /// 防止旧 generation 的回调继续生效。
   int? _generation;
 
   void bindCommands({
@@ -197,6 +214,7 @@ final class _LayeredAudioHandler extends BaseAudioHandler {
   }
 
   void publishState(SystemMediaPlaybackState state) {
+    // 只把领域层允许的 play/pause 控件映射到平台控制面板。
     final controls = <MediaControl>[];
     if (state.controls.contains(SystemMediaControl.pause)) {
       controls.add(MediaControl.pause);

@@ -16,8 +16,13 @@ final class ManagedMediaFile {
     required this.byteSize,
   });
 
+  /// 最终文件的应用托管 locator。
   final String locator;
+
+  /// 由来源文件名清洗后的扩展名。
   final String extension;
+
+  /// 实际写入最终文件的字节数，而不是来源声明长度。
   final int byteSize;
 }
 
@@ -28,7 +33,10 @@ final class StartupCleanupReport {
     required this.removedOrphanFiles,
   });
 
+  /// 启动时移除的 `.part` 临时文件数量。
   final int removedTemporaryFiles;
+
+  /// 启动时依据 `.orphan` 标记移除的最终文件数量。
   final int removedOrphanFiles;
 }
 
@@ -37,7 +45,10 @@ final class ManagedMediaStore {
   ManagedMediaStore({required this.root, this.chunkSize = 64 * 1024})
     : assert(chunkSize > 0);
 
+  /// 应用管理媒体和事务标记所在的根目录。
   final Directory root;
+
+  /// 对来源流再次切分时使用的最大写入块大小。
   final int chunkSize;
 
   /// 创建目录但不扫描或删除任何合法媒体文件。
@@ -58,12 +69,14 @@ final class ManagedMediaStore {
     IOSink? sink;
 
     try {
+      // 使用同目录临时文件，确保完成复制前不会出现看似合法的最终媒体路径。
       await initialize();
       token.throwIfCancelled();
       sink = File(temporaryPath).openWrite();
       var copiedBytes = 0;
       await for (final chunk in candidate.openRead()) {
         token.throwIfCancelled();
+        // 对来源流再次按固定大小切块，控制单次写入量并持续报告进度。
         for (var offset = 0; offset < chunk.length; offset += chunkSize) {
           token.throwIfCancelled();
           final end = math.min(offset + chunkSize, chunk.length);
@@ -83,6 +96,7 @@ final class ManagedMediaStore {
       token.throwIfCancelled();
       await sink.close();
       sink = null;
+      // 关闭临时文件后在同一目录内改名，避免数据库引用到半成品。
       await File(temporaryPath).rename(finalPath);
       return ManagedMediaFile(
         locator: finalPath,
@@ -101,7 +115,7 @@ final class ManagedMediaStore {
     }
   }
 
-  /// 删除托管文件；删除失败时写入仅供启动恢复使用的 orphan 标记。
+  /// 删除托管文件；删除失败时写入仅供启动恢复使用的孤儿标记。
   Future<void> deleteManaged(String locator) async {
     final file = File(locator);
     try {
@@ -118,7 +132,7 @@ final class ManagedMediaStore {
     }
   }
 
-  /// 仅移除未完成复制和已登记的失败事务孤儿，不触碰合法未引用媒体。
+  /// 仅移除未完成复制和已登记的失败事务孤儿，不触碰合法的未引用媒体。
   Future<StartupCleanupReport> cleanupIncompleteImports() async {
     if (!await root.exists()) {
       return const StartupCleanupReport(
@@ -157,7 +171,7 @@ final class ManagedMediaStore {
   /// 供事务补偿登记最终文件，避免数据库写入失败后留下不可追踪文件。
   Future<void> recordOrphan(String locator) => _writeOrphanMarker(locator);
 
-  /// 扩展名只保留安全 ASCII 字符，受支持格式仍保持原始格式提示。
+  /// 扩展名只保留安全 ASCII 字符；受支持格式仍保持原始格式提示。
   static String sanitizeManagedExtension(String fileName) {
     final rawExtension = p
         .extension(fileName)
@@ -177,6 +191,7 @@ final class ManagedMediaStore {
   }
 
   bool _isManagedPath(String locator) {
+    // 只允许删除根目录内部的文件，拒绝空路径、根目录本身和目录外路径。
     final normalizedRoot = p.normalize(p.absolute(root.path));
     final normalizedLocator = p.normalize(p.absolute(locator));
     return normalizedLocator != normalizedRoot &&
